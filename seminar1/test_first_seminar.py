@@ -26,6 +26,12 @@ def test_color_round_trip():
     assert seminar.ColorTranslator.yuv_to_rgb(*yuv) == pytest.approx(rgb, abs=0.01)
 
 
+def test_color_translator_methods_also_work_on_instances():
+    translator = seminar.ColorTranslator()
+    assert translator.rgb_to_yuv(0, 0, 0) == (0, 0, 0)
+    assert translator.yuv_to_rgb(128, 0, 0) == (128, 128, 128)
+
+
 @pytest.mark.parametrize("algorithm", ["", "bilinear", "bicubic", "lanczos", "neighbor"])
 @pytest.mark.parametrize("factor", [2, 4, 8])
 def test_image_resize_builds_ffmpeg_command(monkeypatch, factor, algorithm):

@@ -5,6 +5,7 @@ from scipy.fft import dctn, idctn
 
 #Exercise 2: Color space conversion
 class ColorTranslator:
+    @staticmethod
     def rgb_to_yuv(r, g, b):
         # Coeficients BT.601: Kr = 0.299, Kg = 0.587, Kb = 0.114
         y = 0.299 * r + 0.587 * g + 0.114 * b
@@ -12,6 +13,7 @@ class ColorTranslator:
         v = 0.615 * r - 0.51499 * g - 0.10001 * b
         return y, u, v
     
+    @staticmethod
     def yuv_to_rgb(y, u, v):
         # Inverse matrix of the RGB to YUV transformation
         r = y + 1.13983 * v
@@ -252,98 +254,99 @@ def Runlenght_decode(array_decoded):
 from PIL import Image
 
 # Exercise 8: Color space conversion with images
-img_rgb = np.array(Image.open(image1).convert("RGB"), dtype=np.float64)
+if __name__ == "__main__":
+    img_rgb = np.array(Image.open(image1).convert("RGB"), dtype=np.float64)
 
-R = img_rgb[:, :, 0]
-G = img_rgb[:, :, 1]
-B = img_rgb[:, :, 2]
+    R = img_rgb[:, :, 0]
+    G = img_rgb[:, :, 1]
+    B = img_rgb[:, :, 2]
 
-Y, U, V = ColorTranslator.rgb_to_yuv(R, G, B)
+    Y, U, V = ColorTranslator.rgb_to_yuv(R, G, B)
 
-# Pad the Y channel so its dimensions are multiples of 8
-h, w = Y.shape
-pad_h = (8 - h % 8) % 8
-pad_w = (8 - w % 8) % 8
-canal_padded = np.pad(Y, ((0, pad_h), (0, pad_w)), mode='edge')
-new_h, new_w = canal_padded.shape
+    # Pad the Y channel so its dimensions are multiples of 8
+    h, w = Y.shape
+    pad_h = (8 - h % 8) % 8
+    pad_w = (8 - w % 8) % 8
+    canal_padded = np.pad(Y, ((0, pad_h), (0, pad_w)), mode='edge')
+    new_h, new_w = canal_padded.shape
 
-# Split the padded channel into 8x8 blocks
-bloques = []
-for i in range(0, new_h, 8):
-    for j in range(0, new_w, 8):
-        bloque = canal_padded[i:i+8, j:j+8]
-        bloques.append(bloque)
-
-    encoder = DCTEncoder()
-
-    for calidad in [90, 50, 10]:
-        bloques_reconstruidos = []
-        total_rle = 0
-
-        for b in bloques:
-            # Encode: DCT -> Quantization -> Zigzag -> RLE
-            zz = encoder.encode(b, quality=calidad)
-            rle = Runlenght_encode(zz)
-            total_rle += len(rle)
-
-            # Decode: Inverse RLE -> Inverse Zigzag -> Dequantization -> IDCT
-            zz_rec = Runlenght_decode(rle)
-            b_rec = encoder.decode(zz_rec, quality=calidad)
-            bloques_reconstruidos.append(b_rec)
-
-    # Reconstruct the full image from the decoded 8x8 blocks
-    Y_rec = np.zeros((new_h, new_w))
-    idx = 0
+    # Split the padded channel into 8x8 blocks
+    bloques = []
     for i in range(0, new_h, 8):
         for j in range(0, new_w, 8):
-            Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
-            idx += 1
+            bloque = canal_padded[i:i+8, j:j+8]
+            bloques.append(bloque)
 
-        # Remove padding to restore original dimensions
-        Y_final = Y_rec[:h, :w]
+        encoder = DCTEncoder()
 
-        # Compute PSNR against the original Y channel
-        mse = np.mean((Y - Y_final) ** 2)
-        psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
+        for calidad in [90, 50, 10]:
+            bloques_reconstruidos = []
+            total_rle = 0
 
-        # Save reconstructed grayscale image
-        Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{calidad}.png")
-        print(f"Quality {calidad} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
+            for b in bloques:
+                # Encode: DCT -> Quantization -> Zigzag -> RLE
+                zz = encoder.encode(b, quality=calidad)
+                rle = Runlenght_encode(zz)
+                total_rle += len(rle)
 
-    # Results:
-    # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
-    # Quality 50 -> RLE symbols: 170862 | PSNR: 40.19 dB
-    # Quality 10 -> RLE symbols: 109825 | PSNR: 33.31 dB
+                # Decode: Inverse RLE -> Inverse Zigzag -> Dequantization -> IDCT
+                zz_rec = Runlenght_decode(rle)
+                b_rec = encoder.decode(zz_rec, quality=calidad)
+                bloques_reconstruidos.append(b_rec)
+
+        # Reconstruct the full image from the decoded 8x8 blocks
+        Y_rec = np.zeros((new_h, new_w))
+        idx = 0
+        for i in range(0, new_h, 8):
+            for j in range(0, new_w, 8):
+                Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
+                idx += 1
+
+            # Remove padding to restore original dimensions
+            Y_final = Y_rec[:h, :w]
+
+            # Compute PSNR against the original Y channel
+            mse = np.mean((Y - Y_final) ** 2)
+            psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
+
+            # Save reconstructed grayscale image
+            Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{calidad}.png")
+            print(f"Quality {calidad} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
+
+        # Results:
+        # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
+        # Quality 50 -> RLE symbols: 170862 | PSNR: 40.19 dB
+        # Quality 10 -> RLE symbols: 109825 | PSNR: 33.31 dB
 
 
-    # Comparison with FFmpeg
-    ffmpeg_qualities = [2, 10, 31]
+        # Comparison with FFmpeg
+        ffmpeg_qualities = [2, 10, 31]
 
-    for q in ffmpeg_qualities:
-        out_file = f"out_q{q}.jpg"
-        subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", str(q), out_file], check=True)
+        for q in ffmpeg_qualities:
+            out_file = f"out_q{q}.jpg"
+            subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", str(q), out_file], check=True)
 
-        ff_img = np.array(Image.open(out_file).convert("L"), dtype=np.float64)
-        mse = np.mean((Y - ff_img) ** 2)
-        psnr = 20 * np.log10(255.0 / np.sqrt(mse))
+            ff_img = np.array(Image.open(out_file).convert("L"), dtype=np.float64)
+            mse = np.mean((Y - ff_img) ** 2)
+            psnr = 20 * np.log10(255.0 / np.sqrt(mse))
 
-        with open(out_file, "rb") as f:
-            file_size = len(f.read())
+            with open(out_file, "rb") as f:
+                file_size = len(f.read())
 
-        print(f"FFmpeg -q:v {q} -> Size: {file_size} bytes | PSNR: {psnr:.2f} dB")
+            print(f"FFmpeg -q:v {q} -> Size: {file_size} bytes | PSNR: {psnr:.2f} dB")
 
-    # Results:
-    # FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
-    # FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
-    # FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
+        # Results:
+        # FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
+        # FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
+        # FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
 
-    # - Comparison between our JPEG and FFmpeg:
-    # ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
-    # ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
-    # smaller files.
+        # - Comparison between our JPEG and FFmpeg:
+        # ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
+        # ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
+        # smaller files.
 
-    # Hardest compression in B/W
-    subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
+        # Hardest compression in B/W
+        subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
 
 # - Comment on hardest B/W compression results:
 # ANSWER: Using "-vf format=gray" removes the U and V chrominance channels completely, and
@@ -393,33 +396,34 @@ image1 = "Exercise4_sources/input/sonice-adventure-pose-1299062768.jpg"
 jpeg = "Exercise9_sources/compressed.jpg"
 jp2 = "Exercise9_sources/compressed.jp2"
 
-# JPEG
-subprocess.run(["ffmpeg", "-y", "-i", image1, "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "1", "-f", "image2", "-update", "1", jpeg], check=True)
+if __name__ == "__main__":
+    # JPEG
+    subprocess.run(["ffmpeg", "-y", "-i", image1, "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "1", "-f", "image2", "-update", "1", jpeg], check=True)
 
-# JPEG2000
-subprocess.run(["ffmpeg", "-y", "-i", image1, "-frames:v", "1", "-c:v", "jpeg2000", "-q:v", "15", "-f", "image2", "-update", "1", jp2], check=True)
+    # JPEG2000
+    subprocess.run(["ffmpeg", "-y", "-i", image1, "-frames:v", "1", "-c:v", "jpeg2000", "-q:v", "15", "-f", "image2", "-update", "1", jp2], check=True)
 
-# By playing with teh qaulity/compression value, we've managed to produce .jp2 and .jpeg files of the same size.
+    # By playing with teh qaulity/compression value, we've managed to produce .jp2 and .jpeg files of the same size.
 
-# PSNR: Original vs JPEG
-print("\n--- JPEG PSNR ---")
+    # PSNR: Original vs JPEG
+    print("\n--- JPEG PSNR ---")
 
-subprocess.run(["ffmpeg", "-i", image1, "-i", jpeg, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]psnr", "-f", "null", "-"], check=True)
+    subprocess.run(["ffmpeg", "-i", image1, "-i", jpeg, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]psnr", "-f", "null", "-"], check=True)
 
-# SSIM: Original vs JPEG
-print("\n--- JPEG SSIM ---")
+    # SSIM: Original vs JPEG
+    print("\n--- JPEG SSIM ---")
 
-subprocess.run(["ffmpeg", "-i", image1, "-i", jpeg, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]ssim", "-f", "null", "-"], check=True)
+    subprocess.run(["ffmpeg", "-i", image1, "-i", jpeg, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]ssim", "-f", "null", "-"], check=True)
 
-# PSNR: Original vs JPEG2000
-print("\n--- JPEG2000 PSNR ---")
+    # PSNR: Original vs JPEG2000
+    print("\n--- JPEG2000 PSNR ---")
 
-subprocess.run(["ffmpeg", "-i", image1, "-i", jp2, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]psnr", "-f", "null", "-"], check=True)
+    subprocess.run(["ffmpeg", "-i", image1, "-i", jp2, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]psnr", "-f", "null", "-"], check=True)
 
-# SSIM: Original vs JPEG2000
-print("\n--- JPEG2000 SSIM ---")
+    # SSIM: Original vs JPEG2000
+    print("\n--- JPEG2000 SSIM ---")
 
-subprocess.run(["ffmpeg", "-i", image1, "-i", jp2, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]ssim", "-f", "null", "-"], check=True)
+    subprocess.run(["ffmpeg", "-i", image1, "-i", jp2, "-lavfi", "[0:v]format=yuv444p[a];[1:v]format=yuv444p[b];[a][b]ssim", "-f", "null", "-"], check=True)
 
 # Values obtained:
 
