@@ -148,3 +148,58 @@ def test_run_length_encode(samples, runs):
 )
 def test_run_length_decode(runs, samples):
     assert seminar.Runlenght_decode(runs) == samples
+
+
+def test_dwt_encode_quantized_haar_subbands():
+    encoded = seminar.DWTEncoder().encode([[12, 20], [24, 40]], quantization=4)
+
+    assert encoded["wavelet"] == "haar"
+    assert encoded["quantization"] == 4
+    assert encoded["shape"] == (2, 2)
+    expected = {"LL": 12, "LH": -3, "HL": -4, "HH": 1}
+    assert encoded["subbands"].keys() == expected.keys()
+    for name, coefficient in expected.items():
+        np.testing.assert_array_equal(encoded["subbands"][name], [[coefficient]])
+
+
+def test_dwt_decode_dequantizes_and_restores_detail_subbands():
+    encoded = {
+        "subbands": {
+            "LL": np.array([[12]]),
+            "LH": np.array([[-3]]),
+            "HL": np.array([[-4]]),
+            "HH": np.array([[1]]),
+        },
+        "wavelet": "haar",
+        "quantization": 4,
+        "shape": (2, 2),
+    }
+
+    assert seminar.DWTEncoder().decode(encoded) == [[12, 20], [24, 40]]
+
+
+def test_dwt_decode_clips_to_pixel_range():
+    encoded = {
+        "subbands": {
+            "LL": np.array([[600, -40]]),
+            "LH": np.zeros((1, 2)),
+            "HL": np.zeros((1, 2)),
+            "HH": np.zeros((1, 2)),
+        },
+        "wavelet": "haar",
+        "quantization": 1,
+        "shape": (2, 4),
+    }
+
+    assert seminar.DWTEncoder().decode(encoded) == [[255, 255, 0, 0]] * 2
+
+
+@pytest.mark.parametrize("wavelet", ["haar", "db2"])
+def test_dwt_round_trip_restores_odd_dimensions(wavelet):
+    matrix = np.arange(15, dtype=np.uint8).reshape(3, 5) * 9
+    encoder = seminar.DWTEncoder()
+
+    encoded = encoder.encode(matrix, wavelet=wavelet, quantization=0.25)
+
+    assert encoded["wavelet"] == wavelet
+    np.testing.assert_array_equal(encoder.decode(encoded), matrix)
