@@ -300,20 +300,20 @@ if __name__ == "__main__":
             b_rec = encoder.decode(zz_rec, quality=q)
             bloques_reconstruidos.append(b_rec)
 
-            # Reconstruct the full image from the decoded 8x8 blocks
-            Y_rec = np.zeros((new_h, new_w))
-            idx = 0
-            for i in range(0, new_h, 8):
-                for j in range(0, new_w, 8):
-                    Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
-                    idx += 1
+        # Reconstruct the full image from the decoded 8x8 blocks
+        Y_rec = np.zeros((new_h, new_w))
+        idx = 0
+        for i in range(0, new_h, 8):
+            for j in range(0, new_w, 8):
+                Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
+                idx += 1
 
-                # Remove padding to restore original dimensions
-                Y_final = Y_rec[:h, :w]
+            # Remove padding to restore original dimensions
+            Y_final = Y_rec[:h, :w]
 
-                # Compute PSNR against the original Y channel
-                mse = np.mean((Y - Y_final) ** 2)
-                psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
+            # Compute PSNR against the original Y channel
+            mse = np.mean((Y - Y_final) ** 2)
+            psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
 
     # Save reconstructed grayscale image
     Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{q}.png")
