@@ -91,6 +91,7 @@ def image_resize(resizing_factor, img, algorithm=""):
     else:
         print("\nERROR: Invalid resizing factor.\n")
 
+# The method above resizes a given image by a given factor by using ffmpeg in the command line, through subprocesses.
 
 image1 = "Exercise4_sources/input/sonice-adventure-pose-1299062768.jpg"
 
@@ -99,7 +100,7 @@ image1 = "Exercise4_sources/input/sonice-adventure-pose-1299062768.jpg"
 #image_resize(resizing_factor=8, algorithm="lanczos", img=image1)
 
 # - Which scaling algorithm does FFmpeg use by default?
-# ANSWER: bilinear
+# ANSWER: When using -vf, the default scaling algorithm is bicubic. When using -filter_complex, it is bilinear.
 
 # Exercise 5: Zigzag
 
@@ -122,6 +123,9 @@ def zigzag (matrix):
                 output.append(matrix[i][j])
     return output
 
+# The above function iterates through all diagonals in the matrix (rows + columns - 1). Even diagonals are traversed upwards and odd diagonals are traversed downwards, so it is important that we check 
+# for them. The function then iterates through the valid rows in descending order, calculating the index of the desired row and adding it to the output list.
+
 def inverse_zigzag (values, rows=8, cols=8):
     if len(values) != rows * cols:
         raise ValueError("List length does not match matrix dimensions")
@@ -134,7 +138,7 @@ def inverse_zigzag (values, rows=8, cols=8):
         min_row = max(0, s - (cols - 1))
         max_row = min(rows - 1, s)
 
-        if s % 2 == 0:
+        if ((s % 2) == 0):
             for i in range(max_row, min_row - 1, -1):
                 j = s - i
                 matrix[i][j] = values[n]
@@ -145,6 +149,8 @@ def inverse_zigzag (values, rows=8, cols=8):
                 matrix[i][j] = values[n]
                 n += 1
     return matrix
+
+# The above method first creates an empty matrix based on the number of rows and colums given. After that, the only difference between them is that we allocate a value from the list at each iteration.
 
 # mat = [[1,2,3,4,5,6,7,8], [9,10,11,12,13,14,15,16], [17,18,19,20,21,22,23,24], [25,26,27,28,29,30,31,32], 
 #        [33,34,35,36,37,38,39,40], [41,42,43,44,45,46,47,48], [49,50,51,52,53,54,55,56], [57,58,59,60,61,62,63,64]]
@@ -279,74 +285,73 @@ if __name__ == "__main__":
 
         encoder = DCTEncoder()
 
-        for calidad in [90, 50, 10]:
-            bloques_reconstruidos = []
-            total_rle = 0
+    for q in [90, 50, 10]:
+        bloques_reconstruidos = []
+        total_rle = 0
 
-            for b in bloques:
-                # Encode: DCT -> Quantization -> Zigzag -> RLE
-                zz = encoder.encode(b, quality=calidad)
-                rle = Runlenght_encode(zz)
-                total_rle += len(rle)
+        for b in bloques:
+            # Encode: DCT -> Quantization -> Zigzag -> RLE
+            zz = encoder.encode(b, quality=q)
+            rle = Runlenght_encode(zz)
+            total_rle += len(rle)
+            
+            # Decode: Inverse RLE -> Inverse Zigzag -> Dequantization -> IDCT
+            zz_rec = Runlenght_decode(rle)
+            b_rec = encoder.decode(zz_rec, quality=q)
+            bloques_reconstruidos.append(b_rec)
 
-                # Decode: Inverse RLE -> Inverse Zigzag -> Dequantization -> IDCT
-                zz_rec = Runlenght_decode(rle)
-                b_rec = encoder.decode(zz_rec, quality=calidad)
-                bloques_reconstruidos.append(b_rec)
+            # Reconstruct the full image from the decoded 8x8 blocks
+            Y_rec = np.zeros((new_h, new_w))
+            idx = 0
+            for i in range(0, new_h, 8):
+                for j in range(0, new_w, 8):
+                    Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
+                    idx += 1
 
-        # Reconstruct the full image from the decoded 8x8 blocks
-        Y_rec = np.zeros((new_h, new_w))
-        idx = 0
-        for i in range(0, new_h, 8):
-            for j in range(0, new_w, 8):
-                Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
-                idx += 1
+                # Remove padding to restore original dimensions
+                Y_final = Y_rec[:h, :w]
 
-            # Remove padding to restore original dimensions
-            Y_final = Y_rec[:h, :w]
+                # Compute PSNR against the original Y channel
+                mse = np.mean((Y - Y_final) ** 2)
+                psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
 
-            # Compute PSNR against the original Y channel
-            mse = np.mean((Y - Y_final) ** 2)
-            psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
+    # Save reconstructed grayscale image
+    Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{q}.png")
+    print(f"Quality {q} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
 
-            # Save reconstructed grayscale image
-            Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{calidad}.png")
-            print(f"Quality {calidad} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
+    # Results:
+    # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
+    # Quality 50 -> RLE symbols: 170862 | PSNR: 40.19 dB
+    # Quality 10 -> RLE symbols: 109825 | PSNR: 33.31 dB
 
-        # Results:
-        # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
-        # Quality 50 -> RLE symbols: 170862 | PSNR: 40.19 dB
-        # Quality 10 -> RLE symbols: 109825 | PSNR: 33.31 dB
+    # Comparison with FFmpeg
+    ffmpeg_qualities = [2, 10, 31]
 
+    for q in ffmpeg_qualities:
+        out_file = f"out_q{q}.jpg"
+        subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", str(q), out_file], check=True)
 
-        # Comparison with FFmpeg
-        ffmpeg_qualities = [2, 10, 31]
+        ff_img = np.array(Image.open(out_file).convert("L"), dtype=np.float64)
+        mse = np.mean((Y - ff_img) ** 2)
+        psnr = 20 * np.log10(255.0 / np.sqrt(mse))
 
-        for q in ffmpeg_qualities:
-            out_file = f"out_q{q}.jpg"
-            subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", str(q), out_file], check=True)
+        with open(out_file, "rb") as f:
+            file_size = len(f.read())
 
-            ff_img = np.array(Image.open(out_file).convert("L"), dtype=np.float64)
-            mse = np.mean((Y - ff_img) ** 2)
-            psnr = 20 * np.log10(255.0 / np.sqrt(mse))
+        print(f"FFmpeg -q:v {q} -> Size: {file_size} bytes | PSNR: {psnr:.2f} dB")
 
-            with open(out_file, "rb") as f:
-                file_size = len(f.read())
+    # Results:
+    # FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
+    # FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
+    # FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
 
-            print(f"FFmpeg -q:v {q} -> Size: {file_size} bytes | PSNR: {psnr:.2f} dB")
+    # - Comparison between our JPEG and FFmpeg:
+    # ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
+    # ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
+    # smaller files.
 
-        # Results:
-        # FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
-        # FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
-        # FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
-
-        # - Comparison between our JPEG and FFmpeg:
-        # ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
-        # ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
-        # smaller files.
-
-        # Hardest compression in B/W
-        subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
+    # Hardest compression in B/W
+    subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
 
 # - Comment on hardest B/W compression results:
 # ANSWER: Using "-vf format=gray" removes the U and V chrominance channels completely, and
