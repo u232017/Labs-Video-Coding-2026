@@ -308,16 +308,16 @@ if __name__ == "__main__":
                 Y_rec[i:i+8, j:j+8] = bloques_reconstruidos[idx]
                 idx += 1
 
-            # Remove padding to restore original dimensions
-            Y_final = Y_rec[:h, :w]
+        # Remove padding to restore original dimensions
+        Y_final = Y_rec[:h, :w]
 
-            # Compute PSNR against the original Y channel
-            mse = np.mean((Y - Y_final) ** 2)
-            psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
+        # Compute PSNR against the original Y channel
+        mse = np.mean((Y - Y_final) ** 2)
+        psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
 
-    # Save reconstructed grayscale image
-    Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{q}.png")
-    print(f"Quality {q} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
+        # Save reconstructed grayscale image
+        Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{q}.png")
+        print(f"Quality {q} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
 
     # Results:
     # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
@@ -340,18 +340,18 @@ if __name__ == "__main__":
 
         print(f"FFmpeg -q:v {q} -> Size: {file_size} bytes | PSNR: {psnr:.2f} dB")
 
-    # Results:
-    # FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
-    # FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
-    # FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
+# Results:
+# FFmpeg B/W -q:v 2 -> Size: 187412 bytes | PSNR: 49.64 dB
+# FFmpeg B/W -q:v 10 -> Size: 95829 bytes | PSNR: 39.47 dB
+# FFmpeg B/W -q:v 31 -> Size: 60441 bytes | PSNR: 33.02 dB
 
-    # - Comparison between our JPEG and FFmpeg:
-    # ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
-    # ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
-    # smaller files.
+# - Comparison between our JPEG and FFmpeg:
+# ANSWER: Both achieve very similar PSNR values across quality levels (~48-49 dB at high quality,
+# ~40 dB at medium quality, and ~33 dB at low quality). However, FFmpeg produces significantly
+# smaller files.
 
-    # Hardest compression in B/W
-    subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
+# Hardest compression in B/W
+subprocess.run(["ffmpeg", "-i", image1, "-vf", "format=gray", "-q:v", "31", "hardest_bw.jpg"], check=True)
 
 # - Comment on hardest B/W compression results:
 # ANSWER: Using "-vf format=gray" removes the U and V chrominance channels completely, and
