@@ -279,19 +279,19 @@ for i in range(0, new_h, 8):
 
 encoder = DCTEncoder()
 
-for calidad in [90, 50, 10]:
+for q in [90, 50, 10]:
     bloques_reconstruidos = []
     total_rle = 0
 
     for b in bloques:
         # Encode: DCT -> Quantization -> Zigzag -> RLE
-        zz = encoder.encode(b, quality=calidad)
+        zz = encoder.encode(b, quality=q)
         rle = Runlenght_encode(zz)
         total_rle += len(rle)
         
         # Decode: Inverse RLE -> Inverse Zigzag -> Dequantization -> IDCT
         zz_rec = Runlenght_decode(rle)
-        b_rec = encoder.decode(zz_rec, quality=calidad)
+        b_rec = encoder.decode(zz_rec, quality=q)
         bloques_reconstruidos.append(b_rec)
 
     # Reconstruct the full image from the decoded 8x8 blocks
@@ -310,8 +310,8 @@ for calidad in [90, 50, 10]:
     psnr = 20 * np.log10(255.0 / np.sqrt(mse)) if mse > 0 else float('inf')
 
     # Save reconstructed grayscale image
-    Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{calidad}.png")
-    print(f"Quality {calidad} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
+    Image.fromarray(np.clip(Y_final, 0, 255).astype(np.uint8)).save(f"Y_q{q}.png")
+    print(f"Quality {q} -> RLE symbols: {total_rle} | PSNR: {psnr:.2f} dB")
 
 # Results:
 # Quality 90 -> RLE symbols: 275545 | PSNR: 48.37 dB
