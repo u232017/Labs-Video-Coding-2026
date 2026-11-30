@@ -16,3 +16,16 @@ The resize endpoint accepts a JPEG or PNG upload and returns a JPEG.
 ```powershell
 docker compose -f practice1/s1_refactor/compose.yaml up --build api
 ```
+
+From Python, call the four chroma functions from the repository root.
+
+```python
+from practice1.s1_refactor.services.chroma import compare_subsampling, extract_planes, blur_chroma, blur_luma
+
+image = "seminar1/Exercise3_sources/image.png"
+output = "chroma_output"
+compare_subsampling(image, output)
+extract_planes(image, output)
+blur_chroma(output)
+blur_luma(output)
+```

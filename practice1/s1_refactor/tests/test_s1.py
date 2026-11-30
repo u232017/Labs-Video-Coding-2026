@@ -5,29 +5,29 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from practice1.s1_refactor.services import color, dct, dwt, ffmpeg, run_length, zigzag
+from practice1.s1_refactor.services import colorTranslator, dct, dwt, resize, run_length, zigzag
 
 
 def test_rgb_to_yuv_primary_colors():
     red, green, blue = np.eye(3) * 255
-    y, u, v = color.ColorTranslator.rgb_to_yuv(red, green, blue)
+    y, u, v = colorTranslator.ColorTranslator.rgb_to_yuv(red, green, blue)
     np.testing.assert_allclose(y, [76.245, 149.685, 29.07])
     np.testing.assert_allclose(u, [-37.51815, -73.6593, 111.18])
     np.testing.assert_allclose(v, [156.825, -131.32245, -25.50255])
 
 
 def test_yuv_to_rgb_neutral_gray():
-    assert color.ColorTranslator.yuv_to_rgb(128, 0, 0) == (128, 128, 128)
+    assert colorTranslator.ColorTranslator.yuv_to_rgb(128, 0, 0) == (128, 128, 128)
 
 
 def test_color_round_trip():
     rgb = (25, 255, 3)
-    yuv = color.ColorTranslator.rgb_to_yuv(*rgb)
-    assert color.ColorTranslator.yuv_to_rgb(*yuv) == pytest.approx(rgb, abs=0.01)
+    yuv = colorTranslator.ColorTranslator.rgb_to_yuv(*rgb)
+    assert colorTranslator.ColorTranslator.yuv_to_rgb(*yuv) == pytest.approx(rgb, abs=0.01)
 
 
 def test_color_translator_methods_also_work_on_instances():
-    translator = color.ColorTranslator()
+    translator = colorTranslator.ColorTranslator()
     assert translator.rgb_to_yuv(0, 0, 0) == (0, 0, 0)
     assert translator.yuv_to_rgb(128, 0, 0) == (128, 128, 128)
 
@@ -36,8 +36,8 @@ def test_color_translator_methods_also_work_on_instances():
 @pytest.mark.parametrize("factor", [2, 4, 8])
 def test_image_resize_builds_ffmpeg_command(monkeypatch, factor, algorithm):
     run = Mock()
-    monkeypatch.setattr(ffmpeg.subprocess, "run", run)
-    ffmpeg.image_resize(factor, "input with spaces.jpg", algorithm)
+    monkeypatch.setattr(resize.subprocess, "run", run)
+    resize.image_resize(factor, "input with spaces.jpg", algorithm)
     args, kwargs = run.call_args
     command, = args
     assert kwargs == {"check": True}
@@ -55,17 +55,17 @@ def test_image_resize_builds_ffmpeg_command(monkeypatch, factor, algorithm):
 @pytest.mark.parametrize(("factor", "algorithm"), [(3, ""), (2, "unknown")])
 def test_image_resize_rejects_invalid_options(monkeypatch, capsys, factor, algorithm):
     run = Mock()
-    monkeypatch.setattr(ffmpeg.subprocess, "run", run)
-    ffmpeg.image_resize(factor, "input.jpg", algorithm)
+    monkeypatch.setattr(resize.subprocess, "run", run)
+    resize.image_resize(factor, "input.jpg", algorithm)
     run.assert_not_called()
     assert "ERROR" in capsys.readouterr().out
 
 
 def test_image_resize_propagates_ffmpeg_failure(monkeypatch):
     error = subprocess.CalledProcessError(1, ["ffmpeg"])
-    monkeypatch.setattr(ffmpeg.subprocess, "run", Mock(side_effect=error))
+    monkeypatch.setattr(resize.subprocess, "run", Mock(side_effect=error))
     with pytest.raises(subprocess.CalledProcessError) as raised:
-        ffmpeg.image_resize(2, "missing.jpg")
+        resize.image_resize(2, "missing.jpg")
     assert raised.value is error
 
 

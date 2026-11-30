@@ -1,6 +1,12 @@
 # Practice 1 prompts
 
-Earlier Exercise 1 prompts are in [Exercise1/PROMPTS.md](Exercise1/PROMPTS.md).
+>- JO: - Start a project called practice1 (continue from your S1 repo)
+>- Create an API with FastAPI (recommended) or any framework you like
+>- Add a GET /health endpoint that returns {"status": "ok"}
+>- Write a Dockerfile and run the API inside a container
+>Deliver: screenshot of /docs served from the container
+>make this please
+
 
 ## S1 structure
 
@@ -25,3 +31,15 @@ Earlier Exercise 1 prompts are in [Exercise1/PROMPTS.md](Exercise1/PROMPTS.md).
 ## Simplificar la estructura
 
 > lo del init-py si no es necesario quitalo, quita todo lo inecesario
+
+## Ejercicio de crominancia
+
+> del seminario 1 habia un ejercicio que era de separar chormas pero son comandos pues haz otro que se llame chroma.py y conviertelos en subprocess
+
+## Cuatro funciones de crominancia
+
+> no me  gusta como lo has hecho quiero como yo lo tenia con 4 funciones uno de blurred chroke otro de blurred luma otro de la separacion de los 3 canales y el otro lo de pasar a yuv de los 4 tipos
+
+## Simplificar chroma.py
+
+> \ dejamoelo lo mas limpio posible sin funciones extra?as ni paja como si fuera un humano que no sabe tanto

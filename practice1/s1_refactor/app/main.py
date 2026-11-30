@@ -8,8 +8,8 @@ from fastapi.responses import Response
 from PIL import Image
 from pydantic import BaseModel
 
-from ..services.color import ColorTranslator
-from ..services.ffmpeg import image_resize
+from ..services.colorTranslator import ColorTranslator
+from ..services.resize import image_resize
 
 app = FastAPI(title="Practice 1 Video Coding")
 

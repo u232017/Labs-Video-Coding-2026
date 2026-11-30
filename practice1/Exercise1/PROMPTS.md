@@ -1,9 +1,4 @@
-- JO: - Start a project called practice1 (continue from your S1 repo)
-- Create an API with FastAPI (recommended) or any framework you like
-- Add a GET /health endpoint that returns {"status": "ok"}
-- Write a Dockerfile and run the API inside a container
-Deliver: screenshot of /docs served from the container
- make this please
+
  
 - Gemini: To complete your `practice1` assignment, follow these step-by-step instructions. Since I cannot access your local filesystem or Docker daemon directly, you will need to run these commands on your machine to generate the final screenshot.
 
@@ -63,4 +58,25 @@ git add .
 git commit -m "Add practice1 FastAPI app and Dockerfile"
 git push
 
+```
+
+Refactored `seminar1` into `app/` for the FastAPI endpoints, `services/` for the color conversion, compression, and FFmpeg code, and `tests/` for the S1 suite. The original `first_seminar.py` still supports existing imports and runs the compression demos.
+
+**53 tests passed locally** — all 52 original tests plus one that sends a PNG through the API and verifies the JPEG returned by FFmpeg.
+
+Docker Compose defines separate API and test containers, both with FFmpeg installed. Compose configuration validation passed. The container build and test run are pending because Docker Desktop is manually paused. After unpausing it, run this from the repository root:
+
+```powershell
+docker compose -f seminar1/compose.yaml --profile test run --build --rm tests
+```
+
+
+Refactored `seminar1` into `app/` for the FastAPI endpoints, `services/` for the color conversion, compression, and FFmpeg code, and `tests/` for the S1 suite. The original `first_seminar.py` still supports existing imports and runs the compression demos.
+
+**53 tests passed locally** — all 52 original tests plus one that sends a PNG through the API and verifies the JPEG returned by FFmpeg.
+
+Docker Compose defines separate API and test containers, both with FFmpeg installed. Compose configuration validation passed. The container build and test run are pending because Docker Desktop is manually paused. After unpausing it, run this from the repository root:
+
+```powershell
+docker compose -f seminar1/compose.yaml --profile test run --build --rm tests
 ```
