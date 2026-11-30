@@ -46,7 +46,6 @@ def read_image(image, max_pixels=20_000_000):
 jpeg_response = {200: {"content": {"image/jpeg": {}}}}
 
 
-@app.post("/images/resize", include_in_schema=False, response_class=Response)
 @app.post("/image/resize", response_class=Response, responses=jpeg_response)
 def resize_image(
     image: UploadFile,
