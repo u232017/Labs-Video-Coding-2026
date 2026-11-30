@@ -147,3 +147,28 @@ I split `chroma.py` into four functions: `blur_chroma()`, `blur_luma()`, `extrac
 
 I replaced the helper with direct `subprocess.run` calls in the four functions and removed the command-line code. I updated the imports to use `colorTranslator.py`, verified the 12 generated images, and ran all 53 tests.
 
+
+## Four API endpoints
+
+**My prompt**
+
+> **4) Four endpoints**
+>
+> - **`POST /color/rgb-to-yuv`** - JSON in, JSON out
+> - **`POST /image/resize`** - upload an image, get the resized image back
+> - **`POST /image/chroma`** - upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
+> - **`POST /jpeg/encode`** - your mini-JPEG: returns the size and the PSNR in main.py make this
+
+**AI response**
+
+I added the four routes in `main.py` and kept the previous resize URL working. I verified all three JPEG sampling formats and tested the mini-JPEG size and grayscale PSNR. All 53 existing tests passed.
+
+## Calling services from the POST routes
+
+**My prompt**
+
+> The POST routes need to call the services.
+
+**AI response**
+
+I moved the FFmpeg command for chroma subsampling into the chroma service. All four POST routes now call their respective services. I verified all three chroma modes and ran the 53 tests.

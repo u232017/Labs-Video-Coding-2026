@@ -62,3 +62,13 @@ def blur_luma(output_dir):
         "-filter_complex", "[0:v][1:v][2:v]mergeplanes=0x001020:yuv444p",
         "-frames:v", "1", str(output_dir / "blur_luma.png"),
     ], check=True)
+
+
+
+def change_chroma_sampling(image, output, sampling):
+    pixel_format = f"yuvj{sampling.replace(':', '')}p"
+    subprocess.run([
+        "ffmpeg", "-filter_threads", "1", "-i", str(image),
+        "-frames:v", "1", "-c:v", "mjpeg", "-pix_fmt", pixel_format,
+        "-update", "1", str(output),
+    ], check=True)
