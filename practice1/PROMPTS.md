@@ -1,45 +1,149 @@
 # Practice 1 prompts
 
->- JO: - Start a project called practice1 (continue from your S1 repo)
->- Create an API with FastAPI (recommended) or any framework you like
->- Add a GET /health endpoint that returns {"status": "ok"}
->- Write a Dockerfile and run the API inside a container
->Deliver: screenshot of /docs served from the container
->make this please
+AI responses are summarized where the full reply is unavailable in this log. Prompts originally written in Spanish are translated into English.
 
+## Starting Practice 1
+
+**My prompt**
+
+> - Start a project called practice1 (continue from your S1 repo)
+> - Create an API with FastAPI (recommended) or any framework you like
+> - Add a GET /health endpoint that returns {"status": "ok"}
+> - Write a Dockerfile and run the API inside a container
+> Deliver: screenshot of /docs served from the container
+> make this please
+
+**AI response (Gemini)**
+
+To complete your `practice1` assignment, follow these step-by-step instructions. Since I cannot access your local filesystem or Docker daemon directly, you will need to run these commands on your machine to generate the final screenshot.
+
+**`main.py`**
+
+```python
+from fastapi import FastAPI
+
+app = FastAPI(title="Practice 1 API", version="1.0.0")
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+```
+
+**`Dockerfile`**
+
+```dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir "fastapi[standard]"
+
+COPY main.py .
+
+EXPOSE 8000
+
+CMD ["fastapi", "run", "main.py", "--port", "8000"]
+
+```
+
+*(Note: `fastapi run` binds to `0.0.0.0` by default, which is required so you can access the container from your host browser).*
+
+### 2. Build and Run the Docker Container
+
+Make sure Docker Desktop (or the Docker daemon) is running, then execute these commands inside the `practice1` directory:
+
+```bash
+# Build the Docker image
+docker build -t practice1-api .
+
+# Run the container mapping port 8000
+docker run -d -p 8000:8000 --name practice1-container practice1-api
+
+```
+
+### 3. Verify & Capture Deliverable
+
+1. Open your browser and go to **`http://localhost:8000/docs`**.
+2. Expand the **`GET /health`** endpoint, click **Try it out**, and click **Execute** to verify it returns `{"status": "ok"}` with a `200` status code.
+3. Take a screenshot of the browser window (including the `localhost:8000/docs` URL bar and the `/health` endpoint) for your submission.
+4. *(Optional)* Commit your new `practice1` folder to your S1 Git repository:
+```bash
+git add .
+git commit -m "Add practice1 FastAPI app and Dockerfile"
+git push
+
+```
 
 ## S1 structure
 
-> - Move your S1 code into a clean structure: **`app/`** (API), **`services/`** (your classes), **`tests/`**
-> - No copy-paste of one huge file: split it into modules that make sense. The AI can help, but **you** decide the structure
-> - Your S1 tests must keep passing
->
-> **Deliver: repo structure + S1 tests passing**
-
-## Docker and FFmpeg
+**My prompt**
 
 > - Move your S1 code into a clean structure: **`app/`** (API), **`services/`** (your classes), **`tests/`**
 > - No copy-paste of one huge file: split it into modules that make sense. The AI can help, but **you** decide the structure
 > - Your S1 tests must keep passing
 >
-> **Deliver: repo structure + S1 tests passing the S1 material is un seminar1 folder, do it with docker and containers and ffmpeg&#x20;**
+> **Deliver: the repository structure and passing S1 tests.** The S1 material is in the `seminar1` folder. Use Docker containers and FFmpeg.
+
+**AI response**
+
+Refactored `seminar1` into `app/` for the FastAPI endpoints, `services/` for the color conversion, compression, and FFmpeg code, and `tests/` for the S1 suite. The original `first_seminar.py` still supports existing imports and runs the compression demos.
+
+**53 tests passed locally** — all 52 original tests plus one that sends a PNG through the API and verifies the JPEG returned by FFmpeg.
+
+Docker Compose defines separate API and test containers, both with FFmpeg installed. Compose configuration validation passed. The container build and test run are pending because Docker Desktop is manually paused. After unpausing it, run this from the repository root:
+
+```powershell
+docker compose -f seminar1/compose.yaml --profile test run --build --rm tests
+```
 
 ## Practice 1 location and prompt log
 
-> dont refract seminar 1 make a new file inside practice 1 and this you can make what you want and please write the prompts that i 'll be doing to you in prompts.md
+**My prompt**
 
-## Simplificar la estructura
+> Don't refactor Seminar 1. Create something new inside Practice 1. You can decide how to organize it. Please record the prompts I give you in PROMPTS.md.
 
-> lo del init-py si no es necesario quitalo, quita todo lo inecesario
+**AI response**
 
-## Ejercicio de crominancia
+I placed the refactor in `practice1/s1_refactor` and verified that `seminar1` matched the original repository state. All 53 tests passed locally, and I recorded the prompts.
 
-> del seminario 1 habia un ejercicio que era de separar chormas pero son comandos pues haz otro que se llame chroma.py y conviertelos en subprocess
+## Simplifying the project structure
 
-## Cuatro funciones de crominancia
+**My prompt**
 
-> no me  gusta como lo has hecho quiero como yo lo tenia con 4 funciones uno de blurred chroke otro de blurred luma otro de la separacion de los 3 canales y el otro lo de pasar a yuv de los 4 tipos
+> Remove the __init__.py files if they aren't needed, and remove anything unnecessary.
 
-## Simplificar chroma.py
+**AI response**
 
-> \ dejamoelo lo mas limpio posible sin funciones extra?as ni paja como si fuera un humano que no sabe tanto
+I removed the four `__init__.py` files and updated the imports and Dockerfile. All 53 tests passed locally.
+
+## Chroma exercise
+
+**My prompt**
+
+> Seminar 1 had an exercise for separating chroma channels that used shell commands. Create a file called chroma.py and run those commands through subprocess.
+
+**AI response**
+
+I added `chroma.py` with FFmpeg calls through `subprocess.run` to compare subsampling formats, extract Y, U, and V, and compare the two types of blur. I verified the 12 generated images and ran all 53 tests.
+
+## Four chroma functions
+
+**My prompt**
+
+> I don't like this version. Keep it like my original exercise, with four functions: one to blur chroma, one to blur luma, one to separate the three channels, and one to convert to the four YUV formats.
+
+**AI response**
+
+I split `chroma.py` into four functions: `blur_chroma()`, `blur_luma()`, `extract_planes()`, and `compare_subsampling()`. I tested both blur functions separately after extracting the channels. The full exercise produced 12 images, and all 53 tests passed.
+
+## Simplifying chroma.py
+
+**My prompt**
+
+> Keep it as simple and clean as possible. Skip unusual helper functions and filler. Write it like someone who is still learning.
+
+**AI response**
+
+I replaced the helper with direct `subprocess.run` calls in the four functions and removed the command-line code. I updated the imports to use `colorTranslator.py`, verified the 12 generated images, and ran all 53 tests.
+
