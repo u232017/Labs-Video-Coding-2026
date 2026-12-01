@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 
@@ -14,6 +14,11 @@ from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
 
 app = FastAPI(title="Practice 1 Video Coding")
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/docs")
 
 
 class RGB(BaseModel):
@@ -46,6 +51,7 @@ def read_image(image, max_pixels=20_000_000):
 jpeg_response = {200: {"content": {"image/jpeg": {}}}}
 
 
+@app.post("/images/resize", include_in_schema=False)
 @app.post("/image/resize", response_class=Response, responses=jpeg_response)
 def resize_image(
     image: UploadFile,

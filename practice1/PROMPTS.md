@@ -172,3 +172,13 @@ I added the four routes in `main.py` and kept the previous resize URL working. I
 **AI response**
 
 I moved the FFmpeg command for chroma subsampling into the chroma service. All four POST routes now call their respective services. I verified all three chroma modes and ran the 53 tests.
+
+## Exercise 4 checkpoint
+
+**My prompt (translated)**
+
+> I have finished exercises 1, 2 and 3. Start exercise 4 from the two separate Dockerfiles and the refactored S1 code. Complete the API main file, keep tests out of Docker for now, and remove Docker Compose because it belongs to a later exercise.
+
+**AI response**
+
+I kept the original Dockerfiles in their exercise folders and documented how to run the four POST endpoints locally with FFmpeg on the PATH. I removed the combined Dockerfile and Compose file, restored compatibility with the existing resize test, and ran all 53 tests locally. All four endpoints returned HTTP 200 in Swagger, and I saved the captures.
