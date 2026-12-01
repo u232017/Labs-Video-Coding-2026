@@ -1,0 +1,20 @@
+services:
+
+  api:
+    build: ./Exercise1
+    container_name: api_container
+    ports:
+      - "8000:8000"
+    volumes:
+      - shared_data:/data
+    depends_on:
+      - ffmpeg
+
+  ffmpeg:
+    build: ./Exercise2
+    container_name: ffmpeg_container
+    volumes:
+      - shared_data:/data
+
+volumes:
+  shared_data:
