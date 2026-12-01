@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException
-import pathlib as Path
+from pathlib import Path
 import subprocess
 
 app = FastAPI(title="FFmpeg Service")
