@@ -1,8 +1,11 @@
+from io import BytesIO
+from os import getenv
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from PIL import Image
@@ -51,6 +54,23 @@ def read_image(image, max_pixels=20_000_000):
 jpeg_response = {200: {"content": {"image/jpeg": {}}}}
 
 
+def request_ffmpeg(worker_url, route, pixels, **params):
+    with BytesIO() as image:
+        pixels.save(image, format="PNG")
+        try:
+            response = httpx.post(
+                f"{worker_url}{route}",
+                params=params,
+                files={"image": ("input.png", image.getvalue(), "image/png")},
+                timeout=60,
+                trust_env=False,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            raise HTTPException(502, "FFmpeg service could not process the image") from error
+    return Response(response.content, media_type="image/jpeg")
+
+
 @app.post("/images/resize", include_in_schema=False)
 @app.post("/image/resize", response_class=Response, responses=jpeg_response)
 def resize_image(
@@ -61,6 +81,9 @@ def resize_image(
     pixels = read_image(image)
     if min(pixels.size) < int(factor):
         raise HTTPException(422, "Unsupported image dimensions")
+
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm)
 
     with TemporaryDirectory() as directory:
         source = Path(directory) / "input.png"
@@ -76,6 +99,9 @@ def resize_image(
 @app.post("/image/chroma", response_class=Response, responses=jpeg_response)
 def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
     pixels = read_image(image)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/chroma", pixels, sampling=sampling)
+
     with TemporaryDirectory() as directory:
         source = Path(directory) / "input.png"
         output = Path(directory) / "output.jpg"

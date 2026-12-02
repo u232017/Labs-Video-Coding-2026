@@ -4,16 +4,20 @@
 - `services/` holds the S1 color, FFmpeg, DCT, DWT, zigzag, and run-length code.
 - `tests/` runs the 52 S1 cases against the extracted services and exercises the resize API with FFmpeg.
 
-`Dockerfile.api` and `Dockerfile.ffmpeg` are copies of the recipes from Exercises 1 and 2. Build each with its original exercise directory as the context.
+For Exercise 5, run Docker Compose from the repository root.
 
 ```powershell
-docker build -f practice1/s1_refactor/Dockerfile.api -t practice1-api practice1/Exercise1
-docker build -f practice1/s1_refactor/Dockerfile.ffmpeg -t practice1-ffmpeg practice1/Exercise2
-docker run --rm practice1-ffmpeg -version
-docker run --rm -p 127.0.0.1:8000:8000 practice1-api
+docker compose -f practice1/s1_refactor/compose.yaml up --build -d --wait
 ```
 
-For Exercise 4, stop the Exercise 1 container and run the refactored API locally with Python and FFmpeg on your PATH.
+Open [Swagger UI](http://127.0.0.1:8000/docs). The API forwards resize and chroma requests to `http://ffmpeg:8000` on the Compose network. Only the API has a published port.
+
+```powershell
+docker compose -f practice1/s1_refactor/compose.yaml logs ffmpeg
+docker compose -f practice1/s1_refactor/compose.yaml down
+```
+
+For local development, Python and FFmpeg must be on your PATH.
 
 ```powershell
 python -m pip install -r practice1/s1_refactor/requirements.txt
