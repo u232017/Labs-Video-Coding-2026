@@ -182,3 +182,23 @@ I moved the FFmpeg command for chroma subsampling into the chroma service. All f
 **AI response**
 
 I kept the original Dockerfiles in their exercise folders and documented how to run the four POST endpoints locally with FFmpeg on the PATH. I removed the combined Dockerfile and Compose file, restored compatibility with the existing resize test, and ran all 53 tests locally. All four endpoints returned HTTP 200 in Swagger, and I saved the captures.
+
+## Exercise 5 with Docker Compose
+
+**My prompt (translated)**
+
+> Ignore the existing Exercise 5 folder and complete Exercise 5 using `Dockerfile.api` and `Dockerfile.ffmpeg`.
+
+**AI response**
+
+I configured Compose in `s1_refactor` to build both services. The API forwards resize and chroma requests to FFmpeg over HTTP. Compose configuration validated and all 53 local tests passed. Docker Desktop was paused, so the two-container run remained pending.
+
+## Changes to the Dockerfiles
+
+**My prompt (translated)**
+
+> Why did you add those details to the Dockerfiles?
+
+**AI response**
+
+The API Dockerfile installs the refactored app's dependencies and copies its modules. The FFmpeg Dockerfile starts an internal HTTP server so it can receive resize and chroma requests. HTTP was an implementation choice allowed by the exercise.
