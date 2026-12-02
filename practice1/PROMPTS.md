@@ -185,9 +185,9 @@ I kept the original Dockerfiles in their exercise folders and documented how to 
 
 ## Exercise 5 with Docker Compose
 
-**My prompt (original)**
+**My prompt (translated)**
 
-> ignora esa carpeta la del ejercicio 5 ignorala y haz el 5 con los dockers de .api y .ffmpeg
+> Ignore the existing Exercise 5 folder and complete Exercise 5 using `Dockerfile.api` and `Dockerfile.ffmpeg`.
 
 **AI response**
 
@@ -195,9 +195,9 @@ I configured Compose in `s1_refactor` to build both services. The API forwards r
 
 ## Changes to the Dockerfiles
 
-**My prompt (original)**
+**My prompt (translated)**
 
-> porque has añadido info n los dockers?
+> Why did you add those details to the Dockerfiles?
 
 **AI response**
 
