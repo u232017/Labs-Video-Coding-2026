@@ -33,12 +33,45 @@ Both containers run `app/main.py`. The public API validates PNG and JPEG uploads
 
 ```mermaid
 flowchart LR
-    Client["curl or Swagger UI"] -->|"127.0.0.1:8000"| API["Public API · FastAPI"]
-    API --> Color["colorTranslator.py"]
-    API --> JPEG["mini_jpeg.py · DCT, zigzag and run-length encoding"]
-    API -->|"Validated PNG over HTTP"| Worker["Internal FFmpeg worker · FastAPI"]
-    Worker --> Services["resize.py, chroma.py, codec_comparison.py"]
-    Services --> FFmpeg["FFmpeg binary"]
+    Client["Client or Swagger UI"]
+
+    subgraph API["api container · FastAPI"]
+        Routes["app/main.py"]
+        Upload["Pillow · validate PNG/JPEG and convert to RGB"]
+        Color["colorTranslator.py<br/>RGB → YUV"]
+        Mini["mini_jpeg.py<br/>Grayscale 8×8 block processing"]
+        DCT["dct.py + zigzag.py<br/>DCT, quantization and zigzag ordering"]
+        RLE["run_length.py<br/>Run-length encoding and decoding"]
+        Forward["httpx · forward validated image as PNG"]
+
+        Routes -->|"POST /color/rgb-to-yuv"| Color
+        Routes -->|"Image upload routes"| Upload
+        Upload -->|"/jpeg/encode"| Mini
+        Upload -->|"/image/resize, /image/chroma, /image/compare-codecs"| Forward
+        Mini -->|"Extract Y channel"| Color
+        Mini --> DCT
+        Mini --> RLE
+    end
+
+    subgraph Worker["ffmpeg container · FastAPI + FFmpeg"]
+        WorkerRoutes["app/main.py<br/>Validates the forwarded image"]
+        Resize["resize.py<br/>Resize → JPEG"]
+        Chroma["chroma.py<br/>Change chroma subsampling → JPEG"]
+        Compare["codec_comparison.py<br/>JPEG vs JPEG 2000 within a size budget → JSON"]
+        Binary["FFmpeg binary"]
+
+        WorkerRoutes --> Resize
+        WorkerRoutes --> Chroma
+        WorkerRoutes --> Compare
+        Resize --> Binary
+        Chroma --> Binary
+        Compare --> Binary
+    end
+
+    Client -->|"HTTP · localhost:8000"| Routes
+    Forward -->|"Multipart POST · ffmpeg:8000"| WorkerRoutes
+    WorkerRoutes -.->|"JPEG or JSON response"| Forward
+    Routes -.->|"JPEG or JSON response"| Client
 ```
 
 ### How to run
