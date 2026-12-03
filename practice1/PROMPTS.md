@@ -202,3 +202,63 @@ I configured Compose in `s1_refactor` to build both services. The API forwards r
 **AI response**
 
 The API Dockerfile installs the refactored app's dependencies and copies its modules. The FFmpeg Dockerfile starts an internal HTTP server so it can receive resize and chroma requests. HTTP was an implementation choice allowed by the exercise.
+
+## Exercise 6 — JPEG vs JPEG 2000
+
+**My prompt (translated)**
+
+> - Your JPEG vs JPEG2000 battle from S1 (exercise 9), now as a service
+> - Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
+> - You **can** use AI. Save every prompt in **`PROMPTS.md`**, plus what you had to fix by hand. This is Exercise 6.
+
+**AI response (summary)**
+
+Added `POST /image/compare-codecs`. The service tests compression settings against a shared byte budget and reports PSNR, SSIM, and actual encoded size for each codec.
+
+**Manual fixes**
+
+No student-made fixes were reported for this exercise.
+
+**My follow-up prompts (translated)**
+
+> But is the code identical to the seminar code?
+
+> Implement Exercise 9 from Seminar 1 as it is, changing as little as possible, in a new service.
+
+**AI response (summary)**
+
+The first implementation used Pillow and calculated the metrics in RGB. The revised service uses the original FFmpeg encoders and `yuv444p` metric filters. It adds a search for settings that fit the target size and reads the metric values into the JSON response.
+
+**Manual fixes**
+
+No student-made fixes were reported for this revision.
+
+**My final prompts (translated)**
+
+> Input: an image and a target file size. Output: JSON with PSNR and SSIM for each codec. Does it do that now?
+
+> Deliver: a working endpoint and PROMPTS.md. Prepare the deliverables for me.
+
+**AI response (summary)**
+
+Verified the endpoint over HTTP with the original Seminar 1 image and a 100,000-byte target. Both codecs met the target. Added the request and captured JSON response to the README.
+
+## API tests and coverage
+
+**My prompt (translated)**
+
+> Generate tests for every endpoint using FastAPI's `TestClient`. Make them run inside Docker with `docker compose run api pytest`. Require at least 70% coverage with `pytest-cov`. Do this for me.
+
+**AI response (summary)**
+
+Expanded the API tests, added the dependencies and test configuration to the API image, and set a 70% line coverage threshold for the app and services. The Docker run passed all 72 tests with 87.54% total coverage. The AI adjusted the chroma tests to compare relative JPEG sampling factors after the initial Docker run.
+
+**One AI-generated test that was wrong and how it was fixed**
+
+The first version of `test_chroma_returns_requested_sampling` assumed that Pillow's `get_sampling()` would return a known code for every valid JPEG sampling layout. In Docker, it returned `-1` for FFmpeg's 4:4:4 and 4:2:2 outputs, so the test failed even though FFmpeg produced the requested sampling.
+
+I asked the AI to generate the tests. The AI fixed the assertion by reading the sampling factors from the JPEG header and comparing the luma factors with those of both chroma components. The expected horizontal and vertical ratios are 1:1 and 1:1 for 4:4:4, 2:1 and 1:1 for 4:2:2, and 2:1 and 2:1 for 4:2:0. All three cases passed on the next Docker run.
+
+**Manual fixes**
+
+No student-made fixes were reported for this exercise.
