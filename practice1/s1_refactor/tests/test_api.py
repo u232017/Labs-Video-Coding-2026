@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from practice1.s1_refactor.app import main
 from practice1.s1_refactor.app.main import app
 
 
@@ -91,6 +92,17 @@ def test_mini_jpeg_returns_size_and_psnr(client, image_upload):
     result = response.json()
     assert result["size_bytes"] > 0
     assert result["psnr_db"] > 0
+
+
+def test_image_file_size_limit(client, image_upload, monkeypatch):
+    size = len(image_upload["image"][1])
+    monkeypatch.setattr(main, "MAX_IMAGE_UPLOAD_BYTES", size)
+    assert client.post("/jpeg/encode", files=image_upload).status_code == 200
+
+    monkeypatch.setattr(main, "MAX_IMAGE_UPLOAD_BYTES", size - 1)
+    response = client.post("/jpeg/encode", files=image_upload)
+    assert response.status_code == 413
+    assert client.get("/health").json() == {"status": "ok"}
 
 
 @pytest.mark.parametrize(("target", "target_met"), [(4000, True), (1, False)])

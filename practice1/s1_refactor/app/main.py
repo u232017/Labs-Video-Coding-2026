@@ -18,6 +18,7 @@ from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
 
 app = FastAPI(title="Practice 1 Video Coding")
+MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
 
 
 @app.get("/", include_in_schema=False)
@@ -43,6 +44,9 @@ def rgb_to_yuv(color: RGB):
 
 
 def read_image(image, max_pixels=20_000_000):
+    if image.size is not None and image.size > MAX_IMAGE_UPLOAD_BYTES:
+        raise HTTPException(413, "Image file exceeds the upload size limit")
+
     try:
         with Image.open(image.file, formats=["PNG", "JPEG"]) as pixels:
             if pixels.width * pixels.height > max_pixels:
