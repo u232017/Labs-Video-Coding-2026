@@ -6,12 +6,7 @@ AI responses are summarized where the full reply is unavailable in this log. Pro
 
 **My prompt**
 
-> - Start a project called practice1 (continue from your S1 repo)
-> - Create an API with FastAPI (recommended) or any framework you like
-> - Add a GET /health endpoint that returns {"status": "ok"}
-> - Write a Dockerfile and run the API inside a container
-> Deliver: screenshot of /docs served from the container
-> make this please
+> Create a `practice1` project in the existing Seminar 1 repository. Build a FastAPI application with `GET /health` returning `{"status": "ok"}`. Write a Dockerfile, start the API in its container, and capture a screenshot of `/docs` served by that container.
 
 **AI response (Gemini)**
 
@@ -79,11 +74,7 @@ git push
 
 **My prompt**
 
-> - Move your S1 code into a clean structure: **`app/`** (API), **`services/`** (your classes), **`tests/`**
-> - No copy-paste of one huge file: split it into modules that make sense. The AI can help, but **you** decide the structure
-> - Your S1 tests must keep passing
->
-> **Deliver: the repository structure and passing S1 tests.** The S1 material is in the `seminar1` folder. Use Docker containers and FFmpeg.
+> Organize the Seminar 1 code from `seminar1/` into `app/` for the API, `services/` for the processing logic, and `tests/` for verification. Split the implementation into modules by responsibility. Use Docker and FFmpeg, and deliver the resulting project structure with the original Seminar 1 tests passing.
 
 **AI response**
 
@@ -101,7 +92,7 @@ docker compose -f seminar1/compose.yaml --profile test run --build --rm tests
 
 **My prompt**
 
-> Don't refactor Seminar 1. Create something new inside Practice 1. You can decide how to organize it. Please record the prompts I give you in PROMPTS.md.
+> Keep `seminar1/` as it is and create a separate implementation under `practice1/`. Choose a suitable structure for the new code and record my prompts in `PROMPTS.md`.
 
 **AI response**
 
@@ -111,7 +102,7 @@ I placed the refactor in `practice1/s1_refactor` and verified that `seminar1` ma
 
 **My prompt**
 
-> Remove the __init__.py files if they aren't needed, and remove anything unnecessary.
+> Remove any `__init__.py` files and other project files that are unnecessary. Verify that imports and tests still work after the cleanup.
 
 **AI response**
 
@@ -121,7 +112,7 @@ I removed the four `__init__.py` files and updated the imports and Dockerfile. A
 
 **My prompt**
 
-> Seminar 1 had an exercise for separating chroma channels that used shell commands. Create a file called chroma.py and run those commands through subprocess.
+> Create `chroma.py` for the Seminar 1 exercise that separates the image channels. Reuse the original FFmpeg shell commands and invoke them from Python with `subprocess`.
 
 **AI response**
 
@@ -131,7 +122,7 @@ I added `chroma.py` with FFmpeg calls through `subprocess.run` to compare subsam
 
 **My prompt**
 
-> I don't like this version. Keep it like my original exercise, with four functions: one to blur chroma, one to blur luma, one to separate the three channels, and one to convert to the four YUV formats.
+> Revise `chroma.py` to follow my original exercise with four functions. One should blur chroma, one should blur luma, one should extract the three channels, and one should convert the input to the four YUV formats used in the exercise.
 
 **AI response**
 
@@ -141,7 +132,7 @@ I split `chroma.py` into four functions: `blur_chroma()`, `blur_luma()`, `extrac
 
 **My prompt**
 
-> Keep it as simple and clean as possible. Skip unusual helper functions and filler. Write it like someone who is still learning.
+> Simplify `chroma.py` so the four functions are easy for a beginner to follow. Use straightforward Python and keep only the helpers and comments that clarify the processing steps.
 
 **AI response**
 
@@ -152,12 +143,12 @@ I replaced the helper with direct `subprocess.run` calls in the four functions a
 
 **My prompt**
 
-> **4) Four endpoints**
+> Implement these four POST routes in `app/main.py`.
 >
-> - **`POST /color/rgb-to-yuv`** - JSON in, JSON out
-> - **`POST /image/resize`** - upload an image, get the resized image back
-> - **`POST /image/chroma`** - upload an image, choose 4:4:4 / 4:2:2 / 4:2:0, get it back
-> - **`POST /jpeg/encode`** - your mini-JPEG: returns the size and the PSNR in main.py make this
+> - `/color/rgb-to-yuv` accepts RGB values as JSON and returns YUV values as JSON.
+> - `/image/resize` accepts an image upload and returns the resized image.
+> - `/image/chroma` accepts an image upload and a sampling choice of `4:4:4`, `4:2:2`, or `4:2:0`, then returns the processed image.
+> - `/jpeg/encode` runs the mini-JPEG encoder and returns the encoded size and PSNR.
 
 **AI response**
 
@@ -167,7 +158,7 @@ I added the four routes in `main.py` and kept the previous resize URL working. I
 
 **My prompt**
 
-> The POST routes need to call the services.
+> Connect the four POST handlers to the corresponding functions in `services/`. Keep request handling in the API and reuse the image-processing implementations already in the service modules.
 
 **AI response**
 
@@ -177,7 +168,7 @@ I moved the FFmpeg command for chroma subsampling into the chroma service. All f
 
 **My prompt (translated)**
 
-> I have finished exercises 1, 2 and 3. Start exercise 4 from the two separate Dockerfiles and the refactored S1 code. Complete the API main file, keep tests out of Docker for now, and remove Docker Compose because it belongs to a later exercise.
+> Exercises 1–3 are complete. For Exercise 4, use the refactored Seminar 1 code and the two existing Dockerfiles to complete the FastAPI entry point. Keep test execution outside Docker for this exercise and remove the Compose file, which belongs to a later exercise.
 
 **AI response**
 
@@ -187,7 +178,7 @@ I kept the original Dockerfiles in their exercise folders and documented how to 
 
 **My prompt (translated)**
 
-> Ignore the existing Exercise 5 folder and complete Exercise 5 using `Dockerfile.api` and `Dockerfile.ffmpeg`.
+> Complete Exercise 5 using the existing `Dockerfile.api` and `Dockerfile.ffmpeg` as the basis for the Compose setup. Work independently of the existing Exercise 5 folder.
 
 **AI response**
 
@@ -197,7 +188,7 @@ I configured Compose in `s1_refactor` to build both services. The API forwards r
 
 **My prompt (translated)**
 
-> Why did you add those details to the Dockerfiles?
+> Explain the changes you made to each Dockerfile, what each change does, and why it was needed for Exercise 5.
 
 **AI response**
 
@@ -207,9 +198,7 @@ The API Dockerfile installs the refactored app's dependencies and copies its mod
 
 **My prompt (translated)**
 
-> - Your JPEG vs JPEG2000 battle from S1 (exercise 9), now as a service
-> - Input: an image + a target file size. Output: JSON with PSNR and SSIM of each codec
-> - You **can** use AI. Save every prompt in **`PROMPTS.md`**, plus what you had to fix by hand. This is Exercise 6.
+> For Exercise 6, expose the JPEG versus JPEG 2000 comparison from Seminar 1 Exercise 9 as an API service. Accept an uploaded image and a target file size, and return JSON with PSNR and SSIM for each codec. Record every prompt in `PROMPTS.md` and document any changes I made by hand.
 
 **AI response (summary)**
 
@@ -221,9 +210,9 @@ No student-made fixes were reported for this exercise.
 
 **My follow-up prompts (translated)**
 
-> But is the code identical to the seminar code?
+> Compare the new codec service with the original Seminar 1 implementation. Is the processing identical? Identify any differences in the encoding steps and quality metrics.
 
-> Implement Exercise 9 from Seminar 1 as it is, changing as little as possible, in a new service.
+> Implement Seminar 1 Exercise 9 as a new service. Reuse the original encoder settings and metric calculations wherever possible, and limit changes to what the API interface requires.
 
 **AI response (summary)**
 
@@ -235,9 +224,9 @@ No student-made fixes were reported for this revision.
 
 **My final prompts (translated)**
 
-> Input: an image and a target file size. Output: JSON with PSNR and SSIM for each codec. Does it do that now?
+> Verify that the codec endpoint accepts an image and a target file size and returns JSON with PSNR and SSIM for both JPEG and JPEG 2000.
 
-> Deliver: a working endpoint and PROMPTS.md. Prepare the deliverables for me.
+> Prepare the Exercise 6 deliverables. Verify that the codec comparison endpoint works and update `PROMPTS.md` with the prompts and relevant results.
 
 **AI response (summary)**
 
@@ -247,7 +236,7 @@ Verified the endpoint over HTTP with the original Seminar 1 image and a 100,000-
 
 **My prompt (translated)**
 
-> Generate tests for every endpoint using FastAPI's `TestClient`. Make them run inside Docker with `docker compose run api pytest`. Require at least 70% coverage with `pytest-cov`. Do this for me.
+> Use FastAPI’s `TestClient` to test every endpoint. Make the suite runnable with `docker compose run api pytest`, and configure `pytest-cov` to fail the run if coverage falls below 70%.
 
 **AI response (summary)**
 
@@ -267,8 +256,20 @@ No student-made fixes were reported for this exercise.
 
 **My prompt**
 
-> generate me a **Mermaid** architecture diagram from **my s1_refractor** code
+> Create a Mermaid architecture diagram from the code in `practice1/s1_refactor`. Show the public FastAPI service, the internal FFmpeg worker, and how requests reach the relevant processing modules.
 
 **Codex response (summary)**
 
 Codex reviewed `s1_refactor` and created a Mermaid diagram of the API and FFmpeg worker. The Exercise 8 README includes the diagram, explains what the service does and how to run it with Docker Compose or locally, and provides a `curl` example for each endpoint.
+
+## Docker image and Compose review
+
+**My prompt**
+
+> Review both Dockerfiles and `compose.yaml` in `practice1/s1_refactor` for image size, root privileges, layer caching, and secrets. Apply accepted changes while preserving the API, worker health check, and `docker compose run api pytest`.
+>
+> Use distinct tags and `docker images` to measure both images before and after. In `AI_REVIEW.md`, record the sizes, explain any missing measurements, and justify why each suggestion was accepted or rejected.
+
+**Codex response (summary)**
+
+Codex recommended running both containers as non-root, pinning the FFmpeg source image to a digest, and keeping the existing dependency layers for build caching. It recommended keeping FFmpeg and the test dependencies in the API image because the Compose tests use them, keeping targeted file copies to avoid bloating the images, and leaving `FFMPEG_URL` as a regular environment variable because it contains only an internal URL. Docker denied access to the engine, so no image sizes were measured and no Docker files were changed.
