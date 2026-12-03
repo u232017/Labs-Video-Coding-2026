@@ -12,6 +12,7 @@ from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 
 from ..services.chroma import change_chroma_sampling
+from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
@@ -54,7 +55,7 @@ def read_image(image, max_pixels=20_000_000):
 jpeg_response = {200: {"content": {"image/jpeg": {}}}}
 
 
-def request_ffmpeg(worker_url, route, pixels, **params):
+def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params):
     with BytesIO() as image:
         pixels.save(image, format="PNG")
         try:
@@ -68,7 +69,7 @@ def request_ffmpeg(worker_url, route, pixels, **params):
             response.raise_for_status()
         except httpx.HTTPError as error:
             raise HTTPException(502, "FFmpeg service could not process the image") from error
-    return Response(response.content, media_type="image/jpeg")
+    return Response(response.content, media_type=media_type)
 
 
 @app.post("/images/resize", include_in_schema=False)
@@ -120,3 +121,18 @@ def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     A null PSNR means the reconstruction is exact.
     """
     return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
+
+
+@app.post("/image/compare-codecs")
+def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
+    """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
+    pixels = read_image(image, max_pixels=4_000_000)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(
+            worker_url, "/image/compare-codecs", pixels,
+            media_type="application/json", target_size_bytes=target_size_bytes,
+        )
+    try:
+        return compare_codecs(pixels, target_size_bytes)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(500, "FFmpeg could not compare the codecs") from error
