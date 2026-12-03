@@ -1,97 +1,68 @@
-# Practice 1 S1 refactor
+﻿# Practice 1
 
-- `app/main.py` exposes the Exercise 4 endpoints with FastAPI.
-- `services/` holds the S1 color, FFmpeg, DCT, DWT, zigzag, and run-length code.
-- `tests/` runs the 52 S1 cases against the extracted services and exercises the resize API with FFmpeg.
+This FastAPI service converts RGB to YUV, resizes images, changes chroma subsampling, estimates mini-JPEG size and reconstruction quality, and compares JPEG with JPEG 2000 against a shared byte budget.
 
-For Exercise 5, run Docker Compose from the repository root.
+## Architecture
+
+Both containers run `app/main.py`. The public API validates PNG and JPEG uploads with Pillow and processes RGB-to-YUV and mini-JPEG in Python. It forwards resize, chroma, and codec comparison over HTTP to the internal worker using `FFMPEG_URL`. The worker invokes FFmpeg through the modules in `services/`. With `FFMPEG_URL` unset, the API uses FFmpeg from the local PATH.
+
+```mermaid
+flowchart LR
+    Client["curl or Swagger UI"] -->|"127.0.0.1:8000"| API["Public API · FastAPI"]
+    API --> Color["colorTranslator.py"]
+    API --> JPEG["mini_jpeg.py · DCT, zigzag and run-length encoding"]
+    API -->|"Validated PNG over HTTP"| Worker["Internal FFmpeg worker · FastAPI"]
+    Worker --> Services["resize.py, chroma.py, codec_comparison.py"]
+    Services --> FFmpeg["FFmpeg binary"]
+```
+
+## How to run
+
+From the repository root in PowerShell, with Docker running:
 
 ```powershell
 docker compose -f practice1/s1_refactor/compose.yaml up --build -d --wait
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs). The API forwards resize and chroma requests to `http://ffmpeg:8000` on the Compose network. Only the API has a published port.
-
-```powershell
-docker compose -f practice1/s1_refactor/compose.yaml logs ffmpeg
-docker compose -f practice1/s1_refactor/compose.yaml down
-```
-
-For local development, Python and FFmpeg must be on your PATH.
+For a local run with Python and FFmpeg on the PATH:
 
 ```powershell
 python -m pip install -r practice1/s1_refactor/requirements.txt
+Remove-Item Env:FFMPEG_URL -ErrorAction SilentlyContinue
 python -m uvicorn practice1.s1_refactor.app.main:app
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) to go to Swagger UI. Use **Try it out** to reproduce the captured responses.
+Open [Swagger UI](http://127.0.0.1:8000/docs).
 
-| Route | Example input | Response | Capture |
-| --- | --- | --- | --- |
-| `POST /color/rgb-to-yuv` | `{"r":255,"g":0,"b":0}` | Y, U, V values | [Swagger](screenshots/rgb-to-yuv.png) |
-| `POST /image/resize` | JPEG or PNG, factor `2` | Resized JPEG | [Swagger](screenshots/resize.png) |
-| `POST /image/chroma` | JPEG or PNG, sampling `4:2:0` | JPEG with the requested chroma sampling | [Swagger](screenshots/chroma.png) |
-| `POST /jpeg/encode` | JPEG or PNG, quality `50` | Size in bytes and PSNR in dB | [Swagger](screenshots/mini-jpeg.png) |
+## curl examples
 
-## Exercise 6
-
-In Swagger UI, open `POST /image/compare-codecs`, choose **Try it out**, upload a PNG or JPEG, and enter `target_size_bytes`. The API tries compression settings for JPEG and JPEG 2000 against the same size budget. The prompt log is in [PROMPTS.md](../PROMPTS.md#exercise-6--jpeg-vs-jpeg-2000).
-
-The JSON response reports `size_bytes`, `target_met`, `psnr_db`, and `ssim` for each codec. If the tested settings cannot fit the budget, the API reports the smallest result it found and sets `target_met` to `false`. As in S1 Exercise 9, FFmpeg encodes with `mjpeg` and `jpeg2000` and calculates PSNR and SSIM in `yuv444p`. The service adjusts JPEG quality and JPEG 2000 layer rates to fit the budget. A `null` PSNR means the images compared by FFmpeg are identical.
-
-### Verified request
-
-With the API running on port 8000, run this from the repository root in PowerShell:
+Run from the repository root in PowerShell.
 
 ```powershell
-curl.exe -f -F "image=@seminar1/Exercise4_sources/input/sonice-adventure-pose-1299062768.jpg" "http://127.0.0.1:8000/image/compare-codecs?target_size_bytes=100000"
-```
+$apiUrl = "http://127.0.0.1:8000"
+$sampleImage = "seminar1/Exercise4_sources/input/sonice-adventure-pose-1299062768.jpg"
 
-The local API returned HTTP 200 with the following JSON:
+# GET / redirects to Swagger UI.
+curl.exe -fsS -L --output swagger.html "$apiUrl/"
 
-```json
-{
-  "target_size_bytes": 100000,
-  "jpeg": {
-    "size_bytes": 97849,
-    "target_met": true,
-    "psnr_db": 39.244839,
-    "ssim": 0.981871
-  },
-  "jpeg2000": {
-    "size_bytes": 99645,
-    "target_met": true,
-    "psnr_db": 37.25112,
-    "ssim": 0.977816
-  }
-}
-```
+# GET /health
+curl.exe -fsS "$apiUrl/health"
 
-## API tests and coverage
+# POST /color/rgb-to-yuv
+'{"r":255,"g":0,"b":0}' | curl.exe -fsS -H "Content-Type: application/json" --data-binary "@-" "$apiUrl/color/rgb-to-yuv"
 
-From the repository root in PowerShell, run:
+# POST /image/resize
+curl.exe -fsS -F "image=@$sampleImage" --output resized.jpg "$apiUrl/image/resize?factor=2&algorithm=lanczos"
 
-```powershell
-cd practice1/s1_refactor
-docker compose build api
-docker compose run api pytest
-```
+# POST /images/resize (compatibility alias)
+curl.exe -fsS -F "image=@$sampleImage" --output resized-alias.jpg "$apiUrl/images/resize?factor=2"
 
-The suite runs the S1 tests and uses FastAPI's `TestClient` to exercise each endpoint. The image endpoints run FFmpeg inside the test container. Pytest reports line coverage for the API and services and exits with an error if total coverage falls below 70%. Use `docker compose run --rm api pytest` to remove the test container after it exits.
+# POST /image/chroma
+curl.exe -fsS -F "image=@$sampleImage" --output chroma-420.jpg "$apiUrl/image/chroma?sampling=4%3A2%3A0"
 
-The verified Docker run passed 72 tests and reached 87.54% total line coverage.
+# POST /jpeg/encode
+curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/jpeg/encode?quality=50"
 
-## Chroma functions
-
-From Python, call the four chroma functions from the repository root.
-
-```python
-from practice1.s1_refactor.services.chroma import compare_subsampling, extract_planes, blur_chroma, blur_luma
-
-image = "seminar1/Exercise3_sources/image.png"
-output = "chroma_output"
-compare_subsampling(image, output)
-extract_planes(image, output)
-blur_chroma(output)
-blur_luma(output)
+# POST /image/compare-codecs
+curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/image/compare-codecs?target_size_bytes=100000"
 ```

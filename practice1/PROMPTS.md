@@ -262,3 +262,13 @@ I asked the AI to generate the tests. The AI fixed the assertion by reading the 
 **Manual fixes**
 
 No student-made fixes were reported for this exercise.
+
+## `s1_refactor` architecture diagram
+
+**My prompt**
+
+> generate me a **Mermaid** architecture diagram from **my s1_refractor** code
+
+**Codex response (summary)**
+
+Codex reviewed `s1_refactor` and created a Mermaid diagram of the API and FFmpeg worker. The Exercise 8 README includes the diagram, explains what the service does and how to run it with Docker Compose or locally, and provides a `curl` example for each endpoint.
