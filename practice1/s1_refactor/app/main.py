@@ -3,10 +3,11 @@ from os import getenv
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from PIL import Image
 from pydantic import BaseModel, FiniteFloat
@@ -19,6 +20,21 @@ from ..services.resize import image_resize
 
 app = FastAPI(title="Practice 1 Video Coding")
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
+image_processing_slots = BoundedSemaphore(2)
+
+
+def reserve_image_processing_slot():
+    if not image_processing_slots.acquire(blocking=False):
+        raise HTTPException(
+            503, "Image processing is busy", headers={"Retry-After": "1"},
+        )
+    try:
+        yield
+    finally:
+        image_processing_slots.release()
+
+
+image_routes = APIRouter(dependencies=[Depends(reserve_image_processing_slot)])
 
 
 @app.get("/", include_in_schema=False)
@@ -76,8 +92,8 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
     return Response(response.content, media_type=media_type)
 
 
-@app.post("/images/resize", include_in_schema=False)
-@app.post("/image/resize", response_class=Response, responses=jpeg_response)
+@image_routes.post("/images/resize", include_in_schema=False)
+@image_routes.post("/image/resize", response_class=Response, responses=jpeg_response)
 def resize_image(
     image: UploadFile,
     factor: Literal["2", "4", "8"],
@@ -101,7 +117,7 @@ def resize_image(
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
-@app.post("/image/chroma", response_class=Response, responses=jpeg_response)
+@image_routes.post("/image/chroma", response_class=Response, responses=jpeg_response)
 def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
     pixels = read_image(image)
     if worker_url := getenv("FFMPEG_URL"):
@@ -118,7 +134,7 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
-@app.post("/jpeg/encode")
+@image_routes.post("/jpeg/encode")
 def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
 
@@ -127,7 +143,7 @@ def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
 
 
-@app.post("/image/compare-codecs")
+@image_routes.post("/image/compare-codecs")
 def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
     """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
     pixels = read_image(image, max_pixels=4_000_000)
@@ -140,3 +156,6 @@ def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., 
         return compare_codecs(pixels, target_size_bytes)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(500, "FFmpeg could not compare the codecs") from error
+
+
+app.include_router(image_routes)

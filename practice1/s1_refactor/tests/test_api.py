@@ -1,5 +1,6 @@
 from io import BytesIO
 from random import Random
+from threading import BoundedSemaphore
 
 import pytest
 from fastapi.testclient import TestClient
@@ -103,6 +104,19 @@ def test_image_file_size_limit(client, image_upload, monkeypatch):
     response = client.post("/jpeg/encode", files=image_upload)
     assert response.status_code == 413
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_image_processing_capacity(client, image_upload, monkeypatch):
+    slots = BoundedSemaphore(1)
+    monkeypatch.setattr(main, "image_processing_slots", slots)
+
+    with slots:
+        response = client.post("/jpeg/encode", files=image_upload)
+        assert response.status_code == 503
+        assert response.headers["Retry-After"] == "1"
+        assert client.get("/health").json() == {"status": "ok"}
+
+    assert client.post("/jpeg/encode", files=image_upload).status_code == 200
 
 
 @pytest.mark.parametrize(("target", "target_met"), [(4000, True), (1, False)])

@@ -273,3 +273,12 @@ Codex reviewed `s1_refactor` and created a Mermaid diagram of the API and FFmpeg
 **Codex response (summary)**
 
 Codex recommended running both containers as non-root, pinning the FFmpeg source image to a digest, and keeping the existing dependency layers for build caching. It recommended keeping FFmpeg and the test dependencies in the API image because the Compose tests use them, keeping targeted file copies to avoid bloating the images, and leaving `FFMPEG_URL` as a regular environment variable because it contains only an internal URL. Docker denied access to the engine, so no image sizes were measured and no Docker files were changed.
+## Exercise 10 — Defensive API review
+
+**My prompt**
+
+> Review my FastAPI image endpoints for upload size limits, unreadable images, filename handling, and concurrent processing. Use small local fixtures to verify input validation, inspect filesystem and concurrency controls in the code, and fix any confirmed gaps you can verify safely. Run the existing tests and record each scenario, result, and fix in `AI_ATTACKS.md`. Link the fix commit if available.
+
+**Codex response (summary)**
+
+Codex added a 64 MiB image file limit and a boundary test that checks HTTP 413 and confirms the health endpoint still responds. The Practice 1 suite passed 73 tests with 87.67% coverage. See [AI_ATTACKS.md](AI_ATTACKS.md) for the findings and verification limits.
