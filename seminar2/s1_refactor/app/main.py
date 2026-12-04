@@ -1,0 +1,237 @@
+from io import BytesIO
+from os import getenv
+from pathlib import Path
+from shutil import copyfileobj
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
+from typing import Literal
+from uuid import uuid4
+
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from PIL import Image
+from pydantic import BaseModel, FiniteFloat
+
+from ..services.chroma import change_chroma_sampling
+from ..services.codec_comparison import compare_codecs
+from ..services.colorTranslator import ColorTranslator
+from ..services.mini_jpeg import encode_jpeg
+from ..services.resize import image_resize
+
+app = FastAPI(title="Practice 1 Video Coding")
+MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_VIDEO_UPLOAD_BYTES = 256 * 1024 * 1024
+BIG_BUCK_BUNNY = Path(__file__).resolve().parents[2] / "bbb_mp4" / "BigBuckBunny_320x180.mp4"
+VIDEO_OUTPUT_DIR = BIG_BUCK_BUNNY.parents[1] / "video_outputs"
+VideoResolution = Literal[
+    "160x90", "320x180", "426x240", "640x360", "854x480",
+    "1280x720", "1920x1080", "2560x1440", "3840x2160",
+]
+image_processing_slots = BoundedSemaphore(2)
+
+
+def reserve_image_processing_slot():
+    if not image_processing_slots.acquire(blocking=False):
+        raise HTTPException(
+            503, "Media processing is busy", headers={"Retry-After": "1"},
+        )
+    try:
+        yield
+    finally:
+        image_processing_slots.release()
+
+
+image_routes = APIRouter(dependencies=[Depends(reserve_image_processing_slot)])
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/docs")
+
+
+class RGB(BaseModel):
+    r: FiniteFloat
+    g: FiniteFloat
+    b: FiniteFloat
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/color/rgb-to-yuv")
+def rgb_to_yuv(color: RGB):
+    y, u, v = ColorTranslator.rgb_to_yuv(color.r, color.g, color.b)
+    return {"y": y, "u": u, "v": v}
+
+
+def read_image(image, max_pixels=20_000_000):
+    if image.size is not None and image.size > MAX_IMAGE_UPLOAD_BYTES:
+        raise HTTPException(413, "Image file exceeds the upload size limit")
+
+    try:
+        with Image.open(image.file, formats=["PNG", "JPEG"]) as pixels:
+            if pixels.width * pixels.height > max_pixels:
+                raise HTTPException(422, "Unsupported image dimensions")
+            return pixels.convert("RGB")
+    except (OSError, Image.DecompressionBombError) as error:
+        raise HTTPException(422, "Expected a readable PNG or JPEG") from error
+
+
+jpeg_response = {200: {"content": {"image/jpeg": {}}}}
+
+
+def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params):
+    with BytesIO() as image:
+        pixels.save(image, format="PNG")
+        try:
+            response = httpx.post(
+                f"{worker_url}{route}",
+                params=params,
+                files={"image": ("input.png", image.getvalue(), "image/png")},
+                timeout=60,
+                trust_env=False,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            raise HTTPException(502, "FFmpeg service could not process the image") from error
+    return Response(response.content, media_type=media_type)
+
+
+@image_routes.post("/images/resize", include_in_schema=False)
+@image_routes.post("/image/resize", response_class=Response, responses=jpeg_response)
+def resize_image(
+    image: UploadFile,
+    factor: Literal["2", "4", "8"],
+    algorithm: Literal["", "bilinear", "bicubic", "lanczos", "neighbor"] = "",
+):
+    pixels = read_image(image)
+    if min(pixels.size) < int(factor):
+        raise HTTPException(422, "Unsupported image dimensions")
+
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm)
+
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "input.png"
+        output = Path(directory) / "output.jpg"
+        pixels.save(source)
+        try:
+            image_resize(int(factor), source, algorithm, output=output)
+        except subprocess.CalledProcessError as error:
+            raise HTTPException(500, "FFmpeg could not resize the image") from error
+        return Response(output.read_bytes(), media_type="image/jpeg")
+
+
+@image_routes.post("/image/chroma", response_class=Response, responses=jpeg_response)
+def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
+    pixels = read_image(image)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/chroma", pixels, sampling=sampling)
+
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "input.png"
+        output = Path(directory) / "output.jpg"
+        pixels.save(source)
+        try:
+            change_chroma_sampling(source, output, sampling)
+        except subprocess.CalledProcessError as error:
+            raise HTTPException(500, "FFmpeg could not change chroma sampling") from error
+        return Response(output.read_bytes(), media_type="image/jpeg")
+
+
+@image_routes.post("/jpeg/encode")
+def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
+    """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
+
+    A null PSNR means the reconstruction is exact.
+    """
+    return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
+
+
+@image_routes.post("/image/compare-codecs")
+def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
+    """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
+    pixels = read_image(image, max_pixels=4_000_000)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(
+            worker_url, "/image/compare-codecs", pixels,
+            media_type="application/json", target_size_bytes=target_size_bytes,
+        )
+    try:
+        return compare_codecs(pixels, target_size_bytes)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(500, "FFmpeg could not compare the codecs") from error
+
+
+@app.post(
+    "/video/resolution",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_resolution(
+    resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
+    video: UploadFile | None = None,
+    width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
+    height: int | None = Query(None, ge=2, le=2160, multiple_of=2, include_in_schema=False),
+):
+    """Resize an uploaded MP4, MOV, MKV or WebM, or use Big Buck Bunny by default."""
+    if width is None and height is None:
+        width, height = map(int, (resolution or "640x360").split("x"))
+    elif resolution is not None or width is None or height is None:
+        raise HTTPException(422, "Choose a resolution or specify both width and height")
+
+    if video is not None and video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    source = Path(getenv("BIG_BUCK_BUNNY_PATH", str(BIG_BUCK_BUNNY)))
+    if video is None and not source.is_file():
+        raise HTTPException(503, "Big Buck Bunny source video is unavailable")
+
+    name = "BigBuckBunny" if video is None else "video"
+    filename = f"{name}_{width}x{height}.mp4"
+    output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
+    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output_dir) as directory:
+            if video is not None:
+                source = Path(directory) / "input"
+                with source.open("wb") as file:
+                    copyfileobj(video.file, file)
+
+            converted = Path(directory) / filename
+            subprocess.run(
+                [
+                    "ffmpeg", "-nostdin", "-v", "error",
+                    "-protocol_whitelist", "file",
+                    "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm",
+                    "-i", str(source),
+                    "-map", "0:v:0", "-map", "0:a:0?",
+                    "-vf", f"scale={width}:{height},setsar=1",
+                    "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
+                    "-c:a", "copy" if video is None else "aac",
+                    "-movflags", "+faststart", str(converted),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+            converted.replace(output)
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video conversion timed out") from error
+    except subprocess.CalledProcessError as error:
+        if video is not None:
+            raise HTTPException(422, "FFmpeg could not process the uploaded video") from error
+        raise HTTPException(500, "FFmpeg could not resize the video") from error
+    except OSError as error:
+        raise HTTPException(500, "FFmpeg could not resize the video") from error
+
+    return FileResponse(output, media_type="video/mp4", filename=filename)
+
+
+app.include_router(image_routes)

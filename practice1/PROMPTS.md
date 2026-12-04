@@ -282,3 +282,9 @@ Codex recommended running both containers as non-root, pinning the FFmpeg source
 **Codex response (summary)**
 
 Codex added a 64 MiB image file limit and a boundary test that checks HTTP 413 and confirms the health endpoint still responds. The Practice 1 suite passed 73 tests with 87.67% coverage. See [AI_ATTACKS.md](AI_ATTACKS.md) for the findings and verification limits.
+
+## Big Buck Bunny resolution
+
+**My prompt**
+
+> Add `POST /video/resolution` in `seminar2/s1_refactor/app/main.py`. Accept a video upload and target width and height, use Big Buck Bunny if no file is supplied, and return the converted MP4. Use FFmpeg in the backend and verify the output resolution. Save this prompt in `PROMPTS.md`.
