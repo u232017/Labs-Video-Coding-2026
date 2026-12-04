@@ -1,21 +1,24 @@
 from io import BytesIO
 from os import getenv
 from pathlib import Path
+from shutil import copyfileobj
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from PIL import Image
 from pydantic import BaseModel, FiniteFloat
+from starlette.background import BackgroundTask
 
 from ..services.chroma import change_chroma_sampling
 from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
+from ..services.video import change_video_chroma_sampling
 
 app = FastAPI(title="Practice 1 Video Coding")
 
@@ -112,6 +115,53 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
         except subprocess.CalledProcessError as error:
             raise HTTPException(500, "FFmpeg could not change chroma sampling") from error
         return Response(output.read_bytes(), media_type="image/jpeg")
+
+
+@app.post(
+    "/video/chroma",
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
+    """Re-encode the uploaded video as an MP4 with the requested chroma subsampling."""
+    directory = TemporaryDirectory()
+    output = Path(directory.name) / "output.mp4"
+    download = None
+    try:
+        if worker_url := getenv("FFMPEG_URL"):
+            with httpx.stream(
+                "POST", f"{worker_url}/video/chroma",
+                params={"sampling": sampling},
+                files={"video": ("input", video.file, "application/octet-stream")},
+                timeout=310, trust_env=False,
+            ) as response:
+                if response.status_code in (422, 504):
+                    raise HTTPException(response.status_code, "FFmpeg could not convert the video")
+                response.raise_for_status()
+                with output.open("wb") as file:
+                    for chunk in response.iter_bytes():
+                        file.write(chunk)
+        else:
+            source = Path(directory.name) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            change_video_chroma_sampling(source, output, sampling)
+
+        download = FileResponse(
+            output, media_type="video/mp4", filename="chroma.mp4",
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable video that FFmpeg can convert") from error
+    except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+        raise HTTPException(504, "Video conversion timed out") from error
+    except httpx.HTTPError as error:
+        raise HTTPException(502, "FFmpeg service could not process the video") from error
+    finally:
+        # FileResponse owns cleanup after a successful conversion.
+        if download is None:
+            directory.cleanup()
 
 
 @app.post("/jpeg/encode")
