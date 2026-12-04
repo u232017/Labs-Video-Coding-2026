@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from practice1.s1_refactor.app import main
-from practice1.s1_refactor.app.main import app
+from seminar2.s1_refactor.app import main
+from seminar2.s1_refactor.app.main import app
 
 
 @pytest.fixture
