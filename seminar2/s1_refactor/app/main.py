@@ -20,7 +20,7 @@ from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
-from ..services.video import change_video_chroma_sampling
+from ..services.video import change_video_chroma_sampling, read_video_metadata
 
 app = FastAPI(title="Practice 1 Video Coding")
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
@@ -218,6 +218,39 @@ def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "
         # FileResponse owns cleanup after a successful conversion.
         if download is None:
             directory.cleanup()
+
+
+@app.post("/video/metadata", dependencies=[Depends(reserve_image_processing_slot)])
+def video_metadata(video: UploadFile):
+    """Return metadata for the first video stream, with null for unavailable values."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        if worker_url := getenv("FFMPEG_URL"):
+            response = httpx.post(
+                f"{worker_url}/video/metadata",
+                files={"video": ("input", video.file, "application/octet-stream")},
+                timeout=40, trust_env=False,
+            )
+            if response.status_code in (413, 422, 503, 504):
+                return Response(response.content, status_code=response.status_code, media_type="application/json")
+            response.raise_for_status()
+            return Response(response.content, media_type="application/json")
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_video_metadata(source)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(422, "Expected a readable file with a video stream") from error
+    except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+        raise HTTPException(504, "Video metadata lookup timed out") from error
+    except httpx.HTTPError as error:
+        raise HTTPException(502, "FFmpeg service could not read video metadata") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video metadata") from error
 
 
 @app.post(
