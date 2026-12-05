@@ -208,7 +208,7 @@ def video_resolution(
     name = "BigBuckBunny" if video is None else "video"
     filename = f"{name}_{width}x{height}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
-    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    output = output_dir / f"{uuid4().hex}.mp4"
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output_dir) as directory:
@@ -217,7 +217,7 @@ def video_resolution(
                 with source.open("wb") as file:
                     copyfileobj(video.file, file)
 
-            converted = Path(directory) / filename
+            converted = Path(directory) / "converted.mp4"
             subprocess.run(
                 [
                     "ffmpeg", "-nostdin", "-v", "error",
