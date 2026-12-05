@@ -26,6 +26,7 @@ from ..services.video import (
     package_audio_tracks,
     read_mp4_tracks,
     read_video_metadata,
+    visualize_motion_vectors,
 )
 
 app = FastAPI(
@@ -414,6 +415,47 @@ def video_tracks(video: UploadFile):
         raise HTTPException(504, "Video track lookup timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video tracks") from error
+
+
+@app.post(
+    "/video/motion-vectors",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 7 · Show macroblocks and motion vectors",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_motion_vectors(video: UploadFile):
+    """Upload H.264 video and download an MP4 with macroblocks and optical-flow arrows.
+
+    Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
+    The grid shows individual 16-pixel macroblocks through 1080p and groups them at higher resolutions.
+    """
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "motion_vectors.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        visualize_motion_vectors(source, output)
+        download = FileResponse(
+            output, media_type="video/mp4", filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable H.264 video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Motion vector visualization timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not create the motion vector visualization") from error
+    finally:
+        if download is None:
+            directory.cleanup()
 
 
 app.include_router(image_routes)
