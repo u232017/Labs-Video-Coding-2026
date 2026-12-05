@@ -73,7 +73,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/color/rgb-to-yuv", tags=["Color"])
+@app.post("/color/rgb-to-yuv", tags=["Color"], summary="Practice 1 · Exercise 4 · Convert RGB to YUV")
 def rgb_to_yuv(color: RGB):
     y, u, v = ColorTranslator.rgb_to_yuv(color.r, color.g, color.b)
     return {"y": y, "u": u, "v": v}
@@ -113,7 +113,13 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
 
 
 @image_routes.post("/images/resize", include_in_schema=False)
-@image_routes.post("/image/resize", tags=["Images"], response_class=Response, responses=jpeg_response)
+@image_routes.post(
+    "/image/resize",
+    tags=["Images"],
+    summary="Practice 1 · Exercise 4 · Resize an image",
+    response_class=Response,
+    responses=jpeg_response,
+)
 def resize_image(
     image: UploadFile,
     factor: Literal["2", "4", "8"],
@@ -137,7 +143,13 @@ def resize_image(
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
-@image_routes.post("/image/chroma", tags=["Images"], response_class=Response, responses=jpeg_response)
+@image_routes.post(
+    "/image/chroma",
+    tags=["Images"],
+    summary="Practice 1 · Exercise 4 · Change image chroma subsampling",
+    response_class=Response,
+    responses=jpeg_response,
+)
 def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
     pixels = read_image(image)
     if worker_url := getenv("FFMPEG_URL"):
@@ -154,7 +166,7 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
-@image_routes.post("/jpeg/encode", tags=["JPEG"])
+@image_routes.post("/jpeg/encode", tags=["JPEG"], summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
 def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
 
@@ -163,7 +175,7 @@ def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
 
 
-@image_routes.post("/image/compare-codecs", tags=["Images"])
+@image_routes.post("/image/compare-codecs", tags=["Images"], summary="Practice 1 · Exercise 6 · Compare JPEG and JPEG 2000")
 def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
     """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
     pixels = read_image(image, max_pixels=4_000_000)
@@ -181,6 +193,7 @@ def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., 
 @app.post(
     "/video/resolution",
     tags=["Video"],
+    summary="Seminar 2 · Exercise 2 · Resize a video",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
     responses={200: {"content": {"video/mp4": {}}}},
@@ -249,6 +262,7 @@ def video_resolution(
 @app.post(
     "/video/chroma",
     tags=["Video"],
+    summary="Seminar 2 · Exercise 3 · Change video chroma subsampling",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
     responses={200: {"content": {"video/mp4": {}}}},
@@ -299,7 +313,9 @@ def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "
 
 
 @app.post(
-    "/video/metadata", tags=["Video"],
+    "/video/metadata",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 4 · Read video metadata",
     dependencies=[Depends(reserve_image_processing_slot)],
 )
 def video_metadata(video: UploadFile):
@@ -335,31 +351,9 @@ def video_metadata(video: UploadFile):
 
 
 @app.post(
-    "/video/tracks", tags=["Video"],
-    dependencies=[Depends(reserve_image_processing_slot)],
-)
-def video_tracks(video: UploadFile):
-    """Return the track count, type, and codec for an uploaded MP4."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    try:
-        with TemporaryDirectory() as directory:
-            source = Path(directory) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            return read_mp4_tracks(source)
-    except subprocess.CalledProcessError as error:
-        raise HTTPException(422, "Expected a readable MP4 file") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video track lookup timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not read video tracks") from error
-
-
-@app.post(
     "/video/audio-tracks",
     tags=["Video"],
+    summary="Seminar 2 · Exercise 5 · Package three audio tracks",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
     responses={200: {"content": {"application/zip": {}}}},
@@ -396,6 +390,30 @@ def video_audio_tracks(video: UploadFile):
     finally:
         if download is None:
             directory.cleanup()
+
+
+@app.post(
+    "/video/tracks", tags=["Video"],
+    summary="Seminar 2 · Exercise 6 · Inspect MP4 tracks",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_tracks(video: UploadFile):
+    """Return the track count, type, and codec for an uploaded MP4."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_mp4_tracks(source)
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable MP4 file") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video track lookup timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video tracks") from error
 
 
 app.include_router(image_routes)
