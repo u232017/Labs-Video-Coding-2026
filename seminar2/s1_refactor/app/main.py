@@ -21,7 +21,12 @@ from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
-from ..services.video import change_video_chroma_sampling, read_mp4_tracks, read_video_metadata
+from ..services.video import (
+    change_video_chroma_sampling,
+    package_audio_tracks,
+    read_mp4_tracks,
+    read_video_metadata,
+)
 
 app = FastAPI(title="Practice 1 Video Coding")
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024

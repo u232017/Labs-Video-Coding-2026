@@ -19,7 +19,7 @@ I generated both files and verified that all four tracks decode:
 | 3 | MP3 stereo | 64 kb/s |
 | 4 | AC-3 5.1 | 384 kb/s |
 
-[Download the MP4](/C:/Users/carle/source/repos/Labs-Video-Coding-2026/seminar2/Exercise5_sources/BigBuckBunny_20s.mp4) · [Open the FFprobe report](/C:/Users/carle/source/repos/Labs-Video-Coding-2026/seminar2/Exercise5_sources/BigBuckBunny_20s.ffprobe.json)
+[Download the MP4](./Labs-Video-Coding-2026/seminar2/Exercise5_sources/BigBuckBunny_20s.mp4) · [Open the FFprobe report](./Labs-Video-Coding-2026/seminar2/Exercise5_sources/BigBuckBunny_20s.ffprobe.json)
 
 The workspace’s configured BBB source was missing, so I generated these files from a published 30-second excerpt. Big Buck Bunny is © 2008 Blender Foundation, licensed under CC BY 3.0. [Source excerpt](https://github.com/renesas-rz/media/tree/main/Big_Buck_Bunny) · [License and attribution](https://peach.blender.org/about/)
 

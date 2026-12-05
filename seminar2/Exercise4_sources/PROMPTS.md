@@ -32,7 +32,7 @@ curl: (26) Failed to open/read local data from file/application
 `curl: (26)` means curl couldn’t read the local upload file. I checked the repository root and `input.mp4` isn’t there. Use the full path to your video, write `http://` without a backslash, and leave off the trailing `\`.
 
 ```powershell
-$video = "C:\Users\carle\Downloads\your-video.mp4"
+$video = ".\your-video.mp4"
 Test-Path -LiteralPath $video
 curl.exe --fail-with-body -F "video=@$video" "http://127.0.0.1:8000/video/metadata"
 ```
