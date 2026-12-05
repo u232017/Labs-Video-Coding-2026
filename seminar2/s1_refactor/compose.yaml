@@ -5,6 +5,11 @@ services:
       dockerfile: Dockerfile.api
     environment:
       FFMPEG_URL: http://ffmpeg:8000
+      BIG_BUCK_BUNNY_PATH: /media/bbb/BigBuckBunny_320x180.mp4
+      VIDEO_OUTPUT_DIR: /media/video_outputs
+    volumes:
+      - ../bbb_mp4:/media/bbb:ro
+      - ../video_outputs:/media/video_outputs
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
