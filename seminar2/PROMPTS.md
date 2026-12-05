@@ -8,7 +8,7 @@
 - [Exercise 4 ? Video metadata](Exercise4_sources/PROMPTS.md)
 - [Exercise 5 ? Audio track packaging](Exercise5_sources/PROMPTS.md)
 - [Exercise 6 ? MP4 track inspection](Exercise6_sources/PROMPTS.md)
-- [Exercise 8](Exercise8_sources/PROMPTS.md)
+- [Exercise 8 ? YUV histogram](Exercise8_sources/PROMPTS.md)
 
 ## Merge resolution and local Swagger
 
