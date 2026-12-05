@@ -78,3 +78,31 @@ Kept the resolution endpoint and its output folder, integrated `POST /video/chro
 **Codex response (summary)**
 
 Reorganized the history into sections with edited prompts and response summaries.
+
+## Running the current API
+
+**My prompt**
+
+> Start the current Seminar 2 API so I can try it in the browser.
+
+**Codex response (summary)**
+
+Restarted Uvicorn on port 8000 and verified that Swagger listed the resolution, chroma, metadata, tracks, and audio-tracks endpoints.
+
+## Swagger endpoint order
+
+**My prompt**
+
+> In Swagger, show Color first, then Images, JPEG, and Video. Put `POST /video/resolution` first in the Video group.
+
+**Codex response (summary)**
+
+Grouped the endpoints in the requested order, placed Health at the end, and verified the order in the live OpenAPI schema.
+
+**My follow-up prompt**
+
+> Put Health first, before Color.
+
+**Codex response (summary)**
+
+Moved Health to the top of Swagger and kept the remaining groups in order.
