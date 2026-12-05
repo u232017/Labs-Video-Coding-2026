@@ -17,7 +17,7 @@ from seminar2.s1_refactor.services.optical_flow import (
     render_motion_overlay,
     track_features,
 )
-from seminar2.s1_refactor.services.video import write_optical_flow
+from seminar2.s1_refactor.services.video_motion_estimation import write_optical_flow
 
 
 @pytest.fixture

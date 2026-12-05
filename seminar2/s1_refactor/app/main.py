@@ -26,8 +26,8 @@ from ..services.video import (
     package_audio_tracks,
     read_mp4_tracks,
     read_video_metadata,
-    visualize_motion_vectors,
 )
+from ..services.video_motion_estimation import visualize_motion_vectors
 
 app = FastAPI(
     title="Practice 1 Video Coding",

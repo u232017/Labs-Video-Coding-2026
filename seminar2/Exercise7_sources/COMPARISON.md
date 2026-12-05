@@ -13,4 +13,4 @@ The final grid is aligned to 16-pixel boundaries. A pan typically produces arrow
 
 Local checks verified the pan and zoom directions, visible arrows in exported MP4s, and centered arrows on the fine grid. The final implementation processed a 30-second 1080p clip in about 49 seconds locally and preserved all 900 video frames and the audio. Longer clips can still reach the five-minute deadline.
 
-[Exercise prompts](PROMPTS.md) · [Optical-flow implementation](../s1_refactor/services/optical_flow.py) · [Video processing pipeline](../s1_refactor/services/video.py)
+[Exercise prompts](PROMPTS.md) · [Optical-flow implementation](../s1_refactor/services/optical_flow.py) · [Video processing pipeline](../s1_refactor/services/video_motion_estimation.py)
