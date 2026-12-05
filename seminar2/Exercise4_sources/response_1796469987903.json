@@ -1,0 +1,12 @@
+{
+  "codec": "h264",
+  "profile": "Constrained Baseline",
+  "level": 13,
+  "width": 320,
+  "height": 180,
+  "bitrate_bps": 702655,
+  "container_bitrate_bps": 867212,
+  "fps": 24,
+  "pix_fmt": "yuv420p",
+  "duration_seconds": 596.458333
+}
