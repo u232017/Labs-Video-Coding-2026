@@ -20,7 +20,7 @@ from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
-from ..services.video import change_video_chroma_sampling, read_video_metadata
+from ..services.video import change_video_chroma_sampling, read_mp4_tracks, read_video_metadata
 
 app = FastAPI(title="Practice 1 Video Coding")
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
@@ -251,6 +251,26 @@ def video_metadata(video: UploadFile):
         raise HTTPException(502, "FFmpeg service could not read video metadata") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video metadata") from error
+
+
+@app.post("/video/tracks", dependencies=[Depends(reserve_image_processing_slot)])
+def video_tracks(video: UploadFile):
+    """Return the track count, type, and codec for an uploaded MP4."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_mp4_tracks(source)
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable MP4 file") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video track lookup timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video tracks") from error
 
 
 @app.post(
