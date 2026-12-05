@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore
 from typing import Literal
 from uuid import uuid4
+from zipfile import ZipFile
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, UploadFile
@@ -338,6 +339,46 @@ def video_resolution(
         raise HTTPException(500, "FFmpeg could not resize the video") from error
 
     return FileResponse(output, media_type="video/mp4", filename=filename)
+
+
+@app.post(
+    "/video/audio-tracks",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def video_audio_tracks(video: UploadFile):
+    """Download a 20-second MP4 with AAC, MP3, and AC-3 tracks and its FFprobe report."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "video_20s.mp4"
+    report = output.with_suffix(".ffprobe.json")
+    archive = output.with_suffix(".zip")
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        package_audio_tracks(source, output, report)
+        with ZipFile(archive, "w") as bundle:
+            bundle.write(output, output.name)
+            bundle.write(report, report.name)
+        download = FileResponse(
+            archive, media_type="application/zip", filename=archive.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video packaging timed out") from error
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable video with audio and at least 20 seconds of footage") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not package or inspect the video clip") from error
+    finally:
+        if download is None:
+            directory.cleanup()
 
 
 app.include_router(image_routes)
