@@ -8,6 +8,7 @@
 - [Exercise 4 ? Video metadata](Exercise4_sources/PROMPTS.md)
 - [Exercise 5 ? Audio track packaging](Exercise5_sources/PROMPTS.md)
 - [Exercise 6 ? MP4 track inspection](Exercise6_sources/PROMPTS.md)
+- [Exercise 8 ? YUV histogram](Exercise8_sources/PROMPTS.md)
 
 ## Merge resolution and local Swagger
 
@@ -94,3 +95,21 @@ Tagged image resize and chroma as Images, restored the original resolution, chro
 **Codex response (summary)**
 
 Moved the resolution history to Exercise 2, documented the guide requests for Exercise 1 from the comparison, and linked the existing Exercise 3?6 logs. The main log records the shared API work.
+
+## Video service organization
+
+**My prompt**
+
+> Give each video operation its own service module, following the structure used for the image services.
+
+**Codex response (summary)**
+
+Separated resolution, chroma, metadata, audio packaging, track inspection, and the YUV histogram into their own modules. Moved the resolution FFmpeg command out of the API handler and verified all six endpoints with a generated video fixture. The suite passed 80 tests with 80.49% coverage.
+
+**My follow-up prompt**
+
+> Give the image service modules an `image_` prefix to match the video service naming.
+
+**Codex response (summary)**
+
+Renamed the image modules to `image_resize.py`, `image_chroma.py`, and `image_codec_comparison.py` and updated the application and test imports.
