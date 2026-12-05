@@ -28,7 +28,10 @@ from ..services.video import (
     read_video_metadata,
 )
 
-app = FastAPI(title="Practice 1 Video Coding")
+app = FastAPI(
+    title="Practice 1 Video Coding",
+    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video")],
+)
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
 MAX_VIDEO_UPLOAD_BYTES = 256 * 1024 * 1024
 BIG_BUCK_BUNNY = Path(__file__).resolve().parents[2] / "bbb_mp4" / "BigBuckBunny_320x180.mp4"
@@ -65,9 +68,15 @@ class RGB(BaseModel):
     b: FiniteFloat
 
 
-@app.get("/health")
+@app.get("/health", tags=["Health"])
 def health():
     return {"status": "ok"}
+
+
+@app.post("/color/rgb-to-yuv", tags=["Color"], summary="Practice 1 · Exercise 4 · Convert RGB to YUV")
+def rgb_to_yuv(color: RGB):
+    y, u, v = ColorTranslator.rgb_to_yuv(color.r, color.g, color.b)
+    return {"y": y, "u": u, "v": v}
 
 
 def read_image(image, max_pixels=20_000_000):
@@ -106,6 +115,7 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
 @image_routes.post("/images/resize", include_in_schema=False)
 @image_routes.post(
     "/image/resize",
+    tags=["Images"],
     summary="Practice 1 · Exercise 4 · Resize an image",
     response_class=Response,
     responses=jpeg_response,
@@ -135,6 +145,7 @@ def resize_image(
 
 @image_routes.post(
     "/image/chroma",
+    tags=["Images"],
     summary="Practice 1 · Exercise 4 · Change image chroma subsampling",
     response_class=Response,
     responses=jpeg_response,
@@ -155,7 +166,7 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
-@image_routes.post("/jpeg/encode", summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
+@image_routes.post("/jpeg/encode", tags=["JPEG"], summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
 def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
 
@@ -164,7 +175,7 @@ def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
 
 
-@image_routes.post("/image/compare-codecs", summary="Practice 1 · Exercise 6 · Compare JPEG and JPEG 2000")
+@image_routes.post("/image/compare-codecs", tags=["Images"], summary="Practice 1 · Exercise 6 · Compare JPEG and JPEG 2000")
 def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
     """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
     pixels = read_image(image, max_pixels=4_000_000)
@@ -181,6 +192,7 @@ def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., 
 
 @app.post(
     "/video/resolution",
+    tags=["Video"],
     summary="Seminar 2 · Exercise 2 · Resize a video",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
@@ -208,7 +220,7 @@ def video_resolution(
     name = "BigBuckBunny" if video is None else "video"
     filename = f"{name}_{width}x{height}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
-    output = output_dir / f"{uuid4().hex}.mp4"
+    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output_dir) as directory:
@@ -217,7 +229,7 @@ def video_resolution(
                 with source.open("wb") as file:
                     copyfileobj(video.file, file)
 
-            converted = Path(directory) / "converted.mp4"
+            converted = Path(directory) / filename
             subprocess.run(
                 [
                     "ffmpeg", "-nostdin", "-v", "error",
@@ -249,6 +261,7 @@ def video_resolution(
 
 @app.post(
     "/video/chroma",
+    tags=["Video"],
     summary="Seminar 2 · Exercise 3 · Change video chroma subsampling",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
@@ -301,6 +314,7 @@ def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "
 
 @app.post(
     "/video/metadata",
+    tags=["Video"],
     summary="Seminar 2 · Exercise 4 · Read video metadata",
     dependencies=[Depends(reserve_image_processing_slot)],
 )
@@ -338,6 +352,7 @@ def video_metadata(video: UploadFile):
 
 @app.post(
     "/video/audio-tracks",
+    tags=["Video"],
     summary="Seminar 2 · Exercise 5 · Package three audio tracks",
     dependencies=[Depends(reserve_image_processing_slot)],
     response_class=FileResponse,
@@ -378,7 +393,7 @@ def video_audio_tracks(video: UploadFile):
 
 
 @app.post(
-    "/video/tracks",
+    "/video/tracks", tags=["Video"],
     summary="Seminar 2 · Exercise 6 · Inspect MP4 tracks",
     dependencies=[Depends(reserve_image_processing_slot)],
 )
@@ -399,12 +414,6 @@ def video_tracks(video: UploadFile):
         raise HTTPException(504, "Video track lookup timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video tracks") from error
-
-
-@app.post("/color/rgb-to-yuv", summary="Practice 1 · Exercise 4 · Convert RGB to YUV")
-def rgb_to_yuv(color: RGB):
-    y, u, v = ColorTranslator.rgb_to_yuv(color.r, color.g, color.b)
-    return {"y": y, "u": u, "v": v}
 
 
 app.include_router(image_routes)
