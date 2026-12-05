@@ -29,6 +29,7 @@
 16. Explain why the video is offered as a download instead of playing in Swagger.
 17. Remove the video GET endpoints and keep the conversion download.
 18. Resolve the merge conflicts, preserve my branch's existing behavior, and integrate the incoming changes so both features work together.
+19. Run the merged Seminar 2 API so I can open it in the browser.
 
 ## Consolidated implementation prompt
 
