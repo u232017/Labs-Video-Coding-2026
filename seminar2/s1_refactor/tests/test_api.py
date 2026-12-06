@@ -9,6 +9,7 @@ from PIL import Image
 
 from seminar2.s1_refactor.app import main
 from seminar2.s1_refactor.app.main import app
+from seminar2.s1_refactor.services import video_metadata_ai
 
 
 @pytest.fixture
@@ -180,3 +181,62 @@ def test_video_routes_use_services(client, video_upload, tmp_path, monkeypatch, 
     response = client.post(f"/video/{route}", params=params, files=video_upload)
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
+
+
+@pytest.mark.parametrize(("model", "label"), [
+    ("gemini", "Gemini 4 Neon"),
+    ("claude", "Claude Sonnet 5.5"),
+])
+def test_ai_check_metadata_has_separate_swagger_entries(client, model, label):
+    schema = client.get("/openapi.json").json()
+    assert {"name": "AI Check"} in schema["tags"]
+    operation = schema["paths"][f"/ai-check/video/metadata/{model}"]["post"]
+    assert operation["tags"] == ["AI Check"]
+    assert operation["summary"] == f"Seminar 2 · Exercise 10 · {label}"
+
+
+def test_gemini_metadata_returns_flat_summary(client, video_upload):
+    response = client.post("/ai-check/video/metadata/gemini", files=video_upload)
+    assert response.status_code == 200
+    metadata = response.json()
+    assert metadata["filename"] == "clip.mp4"
+    assert metadata["codec"] == "h264"
+    assert metadata["duration_sec"] == pytest.approx(21)
+    assert metadata["fps"] == 5
+
+
+def test_gemini_metadata_falls_back_when_stream_fields_are_unavailable(monkeypatch):
+    def probe(*args):
+        return {
+            "streams": [
+                {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}},
+                {
+                    "codec_type": "video", "codec_name": "h264", "bit_rate": "N/A",
+                    "avg_frame_rate": "0/0", "r_frame_rate": "30000/1001",
+                },
+            ],
+            "format": {"bit_rate": "500000", "duration": "1.25"},
+        }
+
+    monkeypatch.setattr(video_metadata_ai, "probe_metadata", probe)
+    metadata = video_metadata_ai.read_gemini_metadata("unused", filename="clip.mkv")
+    assert metadata.codec == "h264"
+    assert metadata.bitrate_bps == 500000
+    assert metadata.duration_sec == 1.25
+    assert metadata.fps == 29.97
+
+
+def test_claude_metadata_returns_grouped_summary_and_raw_report(client, video_upload):
+    route = "/ai-check/video/metadata/claude"
+    response = client.post(route, files=video_upload)
+    assert response.status_code == 200
+    metadata = response.json()
+    assert metadata["container"]["duration_s"] == pytest.approx(21)
+    assert metadata["video"]["codec"] == "h264"
+    assert metadata["audio"]["codec"] == "aac"
+
+    response = client.post(route, params={"raw": "true"}, files=video_upload)
+    assert response.status_code == 200
+    report = response.json()
+    assert report["format"]["filename"] == "clip.mp4"
+    assert [stream["codec_type"] for stream in report["streams"]] == ["video", "audio"]

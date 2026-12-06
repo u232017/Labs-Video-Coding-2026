@@ -1,3 +1,4 @@
+from functools import partial
 from io import BytesIO
 from os import getenv
 from pathlib import Path
@@ -26,12 +27,14 @@ from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
 from ..services.video_gop import encode_video_gop, read_video_gop
 from ..services.video_metadata import read_video_metadata
+from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
+from ..services.video_motion_estimation import visualize_motion_vectors
 from ..services.video_resolution import resize_video
 from ..services.video_tracks import read_mp4_tracks
 
 app = FastAPI(
     title="Practice 1 Video Coding",
-    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video")],
+    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video", "AI Check")],
 )
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
 MAX_VIDEO_UPLOAD_BYTES = 256 * 1024 * 1024
@@ -298,22 +301,16 @@ def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "
             directory.cleanup()
 
 
-@app.post(
-    "/video/metadata",
-    tags=["Video"],
-    summary="Seminar 2 · Exercise 4 · Read video metadata",
-    dependencies=[Depends(reserve_image_processing_slot)],
-)
-def video_metadata(video: UploadFile):
-    """Return metadata for the first video stream, with null for unavailable values."""
+def inspect_uploaded_metadata(video, route, reader, *, params=None):
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
     try:
         if worker_url := getenv("FFMPEG_URL"):
             response = httpx.post(
-                f"{worker_url}/video/metadata",
-                files={"video": ("input", video.file, "application/octet-stream")},
+                f"{worker_url}{route}",
+                params=params,
+                files={"video": (video.filename or "input", video.file, "application/octet-stream")},
                 timeout=40, trust_env=False,
             )
             if response.status_code in (413, 422, 503, 504):
@@ -325,7 +322,7 @@ def video_metadata(video: UploadFile):
             source = Path(directory) / "input"
             with source.open("wb") as file:
                 copyfileobj(video.file, file)
-            return read_video_metadata(source)
+            return reader(source)
     except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Expected a readable file with a video stream") from error
     except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
@@ -334,6 +331,17 @@ def video_metadata(video: UploadFile):
         raise HTTPException(502, "FFmpeg service could not read video metadata") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video metadata") from error
+
+
+@app.post(
+    "/video/metadata",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 4 · Read video metadata",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_metadata(video: UploadFile):
+    """Return metadata for the first video stream, with null for unavailable values."""
+    return inspect_uploaded_metadata(video, "/video/metadata", read_video_metadata)
 
 
 @app.post(
@@ -403,6 +411,48 @@ def video_tracks(video: UploadFile):
 
 
 @app.post(
+    "/video/motion-vectors",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 7 · Show macroblocks and motion vectors",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_motion_vectors(video: UploadFile):
+    """Return an MP4 with macroblock outlines and optical-flow arrows.
+
+    Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
+    """
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "motion_vectors.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        visualize_motion_vectors(source, output)
+        download = FileResponse(
+            output,
+            media_type="video/mp4",
+            filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable H.264 video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Motion vector visualization timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not create the motion vector visualization") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
     "/video/yuv-histogram",
     tags=["Video"],
     summary="Seminar 2 · Exercise 8 · Render a YUV histogram",
@@ -424,7 +474,9 @@ def video_yuv_histogram(video: UploadFile):
             copyfileobj(video.file, file)
         render_yuv_histogram(source, output)
         download = FileResponse(
-            output, media_type="video/mp4", filename=output.name,
+            output,
+            media_type="video/mp4",
+            filename=output.name,
             background=BackgroundTask(directory.cleanup),
         )
         return download
@@ -473,6 +525,36 @@ def video_gop(
         raise HTTPException(504, "Video encoding or frame lookup timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video frames") from error
+
+
+@app.post(
+    "/ai-check/video/metadata/gemini",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Gemini 4 Neon",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_model=GeminiVideoMetadata,
+)
+def gemini_video_metadata(video: UploadFile):
+    """Return a flat summary of the first video stream, including the upload filename."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/gemini",
+        partial(read_gemini_metadata, filename=video.filename or "input"),
+    )
+
+
+@app.post(
+    "/ai-check/video/metadata/claude",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Claude Sonnet 5.5",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def claude_video_metadata(video: UploadFile, raw: bool = False):
+    """Return container, video, and audio metadata. Set raw=true for FFprobe's full report."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/claude",
+        partial(read_claude_metadata, filename=video.filename or "input", raw=raw),
+        params={"raw": raw},
+    )
 
 
 app.include_router(image_routes)

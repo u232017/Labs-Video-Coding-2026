@@ -1,0 +1,27 @@
+{
+  "container": {
+    "format": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_s": 596.458333,
+    "size_bytes": 64657027,
+    "bitrate_bps": 867212
+  },
+  "video": {
+    "codec": "h264",
+    "profile": "Constrained Baseline",
+    "level": 13,
+    "pix_fmt": "yuv420p",
+    "width": 320,
+    "height": 180,
+    "fps": 24,
+    "bitrate_bps": 702655,
+    "nb_frames": 14315,
+    "color_space": null,
+    "rotation": null
+  },
+  "audio": {
+    "codec": "aac",
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "bitrate_bps": 159997
+  }
+}

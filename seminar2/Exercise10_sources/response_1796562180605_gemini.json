@@ -1,0 +1,12 @@
+{
+  "filename": "BigBuckBunny_320x180.mp4",
+  "codec": "h264",
+  "profile": "Constrained Baseline",
+  "level": 13,
+  "bitrate_bps": 702655,
+  "fps": 24,
+  "pix_fmt": "yuv420p",
+  "duration_sec": 596.458,
+  "width": 320,
+  "height": 180
+}
