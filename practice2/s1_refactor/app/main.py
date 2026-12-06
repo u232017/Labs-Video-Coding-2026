@@ -1,0 +1,549 @@
+from functools import partial
+from io import BytesIO
+from os import getenv
+from pathlib import Path
+from shutil import copyfileobj
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
+from typing import Literal
+from uuid import uuid4
+from zipfile import ZipFile
+
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from PIL import Image
+from pydantic import BaseModel, FiniteFloat
+from starlette.background import BackgroundTask
+
+from ..services.colorTranslator import ColorTranslator
+from ..services.image_chroma import change_chroma_sampling
+from ..services.image_codec_comparison import compare_codecs
+from ..services.image_resize import image_resize
+from ..services.mini_jpeg import encode_jpeg
+from ..services.video_audio_tracks import package_audio_tracks
+from ..services.video_chroma import change_video_chroma_sampling
+from ..services.video_histogram import render_yuv_histogram
+from ..services.video_gop import read_video_gop
+from ..services.video_metadata import read_video_metadata
+from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
+from ..services.video_motion_estimation import visualize_motion_vectors
+from ..services.video_resolution import resize_video
+from ..services.video_tracks import read_mp4_tracks
+
+app = FastAPI(
+    title="Practice 1 Video Coding",
+    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video", "AI Check")],
+)
+MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_VIDEO_UPLOAD_BYTES = 256 * 1024 * 1024
+BIG_BUCK_BUNNY = Path(__file__).resolve().parents[2] / "bbb_mp4" / "BigBuckBunny_320x180.mp4"
+VIDEO_OUTPUT_DIR = BIG_BUCK_BUNNY.parents[1] / "video_outputs"
+VideoResolution = Literal[
+    "160x90", "320x180", "426x240", "640x360", "854x480",
+    "1280x720", "1920x1080", "2560x1440", "3840x2160",
+]
+image_processing_slots = BoundedSemaphore(2)
+
+
+def reserve_image_processing_slot():
+    if not image_processing_slots.acquire(blocking=False):
+        raise HTTPException(
+            503, "Media processing is busy", headers={"Retry-After": "1"},
+        )
+    try:
+        yield
+    finally:
+        image_processing_slots.release()
+
+
+image_routes = APIRouter(dependencies=[Depends(reserve_image_processing_slot)])
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/docs")
+
+
+class RGB(BaseModel):
+    r: FiniteFloat
+    g: FiniteFloat
+    b: FiniteFloat
+
+
+@app.get("/health", tags=["Health"])
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/color/rgb-to-yuv", tags=["Color"], summary="Practice 1 · Exercise 4 · Convert RGB to YUV")
+def rgb_to_yuv(color: RGB):
+    y, u, v = ColorTranslator.rgb_to_yuv(color.r, color.g, color.b)
+    return {"y": y, "u": u, "v": v}
+
+
+def read_image(image, max_pixels=20_000_000):
+    if image.size is not None and image.size > MAX_IMAGE_UPLOAD_BYTES:
+        raise HTTPException(413, "Image file exceeds the upload size limit")
+
+    try:
+        with Image.open(image.file, formats=["PNG", "JPEG"]) as pixels:
+            if pixels.width * pixels.height > max_pixels:
+                raise HTTPException(422, "Unsupported image dimensions")
+            return pixels.convert("RGB")
+    except (OSError, Image.DecompressionBombError) as error:
+        raise HTTPException(422, "Expected a readable PNG or JPEG") from error
+
+
+jpeg_response = {200: {"content": {"image/jpeg": {}}}}
+
+
+def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params):
+    with BytesIO() as image:
+        pixels.save(image, format="PNG")
+        try:
+            response = httpx.post(
+                f"{worker_url}{route}",
+                params=params,
+                files={"image": ("input.png", image.getvalue(), "image/png")},
+                timeout=60,
+                trust_env=False,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            raise HTTPException(502, "FFmpeg service could not process the image") from error
+    return Response(response.content, media_type=media_type)
+
+
+@image_routes.post("/images/resize", include_in_schema=False)
+@image_routes.post(
+    "/image/resize",
+    tags=["Images"],
+    summary="Practice 1 · Exercise 4 · Resize an image",
+    response_class=Response,
+    responses=jpeg_response,
+)
+def resize_image(
+    image: UploadFile,
+    factor: Literal["2", "4", "8"],
+    algorithm: Literal["", "bilinear", "bicubic", "lanczos", "neighbor"] = "",
+):
+    pixels = read_image(image)
+    if min(pixels.size) < int(factor):
+        raise HTTPException(422, "Unsupported image dimensions")
+
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm)
+
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "input.png"
+        output = Path(directory) / "output.jpg"
+        pixels.save(source)
+        try:
+            image_resize(int(factor), source, algorithm, output=output)
+        except subprocess.CalledProcessError as error:
+            raise HTTPException(500, "FFmpeg could not resize the image") from error
+        return Response(output.read_bytes(), media_type="image/jpeg")
+
+
+@image_routes.post(
+    "/image/chroma",
+    tags=["Images"],
+    summary="Practice 1 · Exercise 4 · Change image chroma subsampling",
+    response_class=Response,
+    responses=jpeg_response,
+)
+def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
+    pixels = read_image(image)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(worker_url, "/image/chroma", pixels, sampling=sampling)
+
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "input.png"
+        output = Path(directory) / "output.jpg"
+        pixels.save(source)
+        try:
+            change_chroma_sampling(source, output, sampling)
+        except subprocess.CalledProcessError as error:
+            raise HTTPException(500, "FFmpeg could not change chroma sampling") from error
+        return Response(output.read_bytes(), media_type="image/jpeg")
+
+
+@image_routes.post("/jpeg/encode", tags=["JPEG"], summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
+def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
+    """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
+
+    A null PSNR means the reconstruction is exact.
+    """
+    return encode_jpeg(read_image(image, max_pixels=4_000_000), quality)
+
+
+@image_routes.post("/image/compare-codecs", tags=["Images"], summary="Practice 1 · Exercise 6 · Compare JPEG and JPEG 2000")
+def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., gt=0)):
+    """Compare JPEG and JPEG 2000 against a shared size budget in bytes."""
+    pixels = read_image(image, max_pixels=4_000_000)
+    if worker_url := getenv("FFMPEG_URL"):
+        return request_ffmpeg(
+            worker_url, "/image/compare-codecs", pixels,
+            media_type="application/json", target_size_bytes=target_size_bytes,
+        )
+    try:
+        return compare_codecs(pixels, target_size_bytes)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(500, "FFmpeg could not compare the codecs") from error
+
+
+@app.post(
+    "/video/resolution",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 2 · Resize a video",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_resolution(
+    resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
+    video: UploadFile | None = None,
+    width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
+    height: int | None = Query(None, ge=2, le=2160, multiple_of=2, include_in_schema=False),
+):
+    """Resize an uploaded MP4, MOV, MKV or WebM, or use Big Buck Bunny by default."""
+    if width is None and height is None:
+        width, height = map(int, (resolution or "640x360").split("x"))
+    elif resolution is not None or width is None or height is None:
+        raise HTTPException(422, "Choose a resolution or specify both width and height")
+
+    if video is not None and video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    source = Path(getenv("BIG_BUCK_BUNNY_PATH", str(BIG_BUCK_BUNNY)))
+    if video is None and not source.is_file():
+        raise HTTPException(503, "Big Buck Bunny source video is unavailable")
+
+    name = "BigBuckBunny" if video is None else "video"
+    filename = f"{name}_{width}x{height}.mp4"
+    output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
+    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output_dir) as directory:
+            if video is not None:
+                source = Path(directory) / "input"
+                with source.open("wb") as file:
+                    copyfileobj(video.file, file)
+
+            converted = Path(directory) / filename
+            resize_video(source, converted, width, height, copy_audio=video is None)
+            converted.replace(output)
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video conversion timed out") from error
+    except subprocess.CalledProcessError as error:
+        if video is not None:
+            raise HTTPException(422, "FFmpeg could not process the uploaded video") from error
+        raise HTTPException(500, "FFmpeg could not resize the video") from error
+    except OSError as error:
+        raise HTTPException(500, "FFmpeg could not resize the video") from error
+
+    return FileResponse(output, media_type="video/mp4", filename=filename)
+
+
+@app.post(
+    "/video/chroma",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 3 · Change video chroma subsampling",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"]):
+    """Re-encode the uploaded video as an MP4 with the requested chroma subsampling."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    output = Path(directory.name) / "output.mp4"
+    download = None
+    try:
+        if worker_url := getenv("FFMPEG_URL"):
+            with httpx.stream(
+                "POST", f"{worker_url}/video/chroma",
+                params={"sampling": sampling},
+                files={"video": ("input", video.file, "application/octet-stream")},
+                timeout=310, trust_env=False,
+            ) as response:
+                if response.status_code in (422, 504):
+                    raise HTTPException(response.status_code, "FFmpeg could not convert the video")
+                response.raise_for_status()
+                with output.open("wb") as file:
+                    for chunk in response.iter_bytes():
+                        file.write(chunk)
+        else:
+            source = Path(directory.name) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            change_video_chroma_sampling(source, output, sampling)
+
+        download = FileResponse(
+            output, media_type="video/mp4", filename="chroma.mp4",
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable video that FFmpeg can convert") from error
+    except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+        raise HTTPException(504, "Video conversion timed out") from error
+    except httpx.HTTPError as error:
+        raise HTTPException(502, "FFmpeg service could not process the video") from error
+    finally:
+        # FileResponse owns cleanup after a successful conversion.
+        if download is None:
+            directory.cleanup()
+
+
+def inspect_uploaded_metadata(video, route, reader, *, params=None):
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        if worker_url := getenv("FFMPEG_URL"):
+            response = httpx.post(
+                f"{worker_url}{route}",
+                params=params,
+                files={"video": (video.filename or "input", video.file, "application/octet-stream")},
+                timeout=40, trust_env=False,
+            )
+            if response.status_code in (413, 422, 503, 504):
+                return Response(response.content, status_code=response.status_code, media_type="application/json")
+            response.raise_for_status()
+            return Response(response.content, media_type="application/json")
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return reader(source)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(422, "Expected a readable file with a video stream") from error
+    except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+        raise HTTPException(504, "Video metadata lookup timed out") from error
+    except httpx.HTTPError as error:
+        raise HTTPException(502, "FFmpeg service could not read video metadata") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video metadata") from error
+
+
+@app.post(
+    "/video/metadata",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 4 · Read video metadata",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_metadata(video: UploadFile):
+    """Return metadata for the first video stream, with null for unavailable values."""
+    return inspect_uploaded_metadata(video, "/video/metadata", read_video_metadata)
+
+
+@app.post(
+    "/video/audio-tracks",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 5 · Package three audio tracks",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def video_audio_tracks(video: UploadFile):
+    """Download a 20-second MP4 with AAC, MP3, and AC-3 tracks and its FFprobe report."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "video_20s.mp4"
+    report = output.with_suffix(".ffprobe.json")
+    archive = output.with_suffix(".zip")
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        package_audio_tracks(source, output, report)
+        with ZipFile(archive, "w") as bundle:
+            bundle.write(output, output.name)
+            bundle.write(report, report.name)
+        download = FileResponse(
+            archive, media_type="application/zip", filename=archive.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video packaging timed out") from error
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable video with audio and at least 20 seconds of footage") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not package or inspect the video clip") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
+    "/video/tracks", tags=["Video"],
+    summary="Seminar 2 · Exercise 6 · Inspect MP4 tracks",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_tracks(video: UploadFile):
+    """Return the track count, type, and codec for an uploaded MP4."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_mp4_tracks(source)
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable MP4 file") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video track lookup timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video tracks") from error
+
+
+@app.post(
+    "/video/motion-vectors",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 7 · Show macroblocks and motion vectors",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_motion_vectors(video: UploadFile):
+    """Return an MP4 with macroblock outlines and optical-flow arrows.
+
+    Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
+    """
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "motion_vectors.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        visualize_motion_vectors(source, output)
+        download = FileResponse(
+            output,
+            media_type="video/mp4",
+            filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable H.264 video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Motion vector visualization timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not create the motion vector visualization") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
+    "/video/yuv-histogram",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 8 · Render a YUV histogram",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_yuv_histogram(video: UploadFile):
+    """Return an MP4 with side-by-side Y, U, and V histograms for each frame."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "yuv_histogram.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        render_yuv_histogram(source, output)
+        download = FileResponse(
+            output,
+            media_type="video/mp4",
+            filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "YUV histogram conversion timed out") from error
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable file with a video stream") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not render the YUV histogram") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
+    "/video/gop",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 9 · Inspect video frame types and sizes",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_gop(video: UploadFile):
+    """Return frame types and encoded packet sizes in presentation order."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_video_gop(source)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(422, "Expected a readable file with video frames") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video frame lookup timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video frames") from error
+
+
+@app.post(
+    "/ai-check/video/metadata/gemini",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Gemini 4 Neon",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_model=GeminiVideoMetadata,
+)
+def gemini_video_metadata(video: UploadFile):
+    """Return a flat summary of the first video stream, including the upload filename."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/gemini",
+        partial(read_gemini_metadata, filename=video.filename or "input"),
+    )
+
+
+@app.post(
+    "/ai-check/video/metadata/claude",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Claude Sonnet 5.5",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def claude_video_metadata(video: UploadFile, raw: bool = False):
+    """Return container, video, and audio metadata. Set raw=true for FFprobe's full report."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/claude",
+        partial(read_claude_metadata, filename=video.filename or "input", raw=raw),
+        params={"raw": raw},
+    )
+
+
+app.include_router(image_routes)
