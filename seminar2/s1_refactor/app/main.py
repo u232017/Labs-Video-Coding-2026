@@ -25,6 +25,7 @@ from ..services.mini_jpeg import encode_jpeg
 from ..services.video_audio_tracks import package_audio_tracks
 from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
+from ..services.video_gop import read_video_gop
 from ..services.video_metadata import read_video_metadata
 from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.video_motion_estimation import visualize_motion_vectors
@@ -488,6 +489,31 @@ def video_yuv_histogram(video: UploadFile):
     finally:
         if download is None:
             directory.cleanup()
+
+
+@app.post(
+    "/video/gop",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 9 · Inspect video frame types and sizes",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_gop(video: UploadFile):
+    """Return frame types and encoded packet sizes in presentation order."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    try:
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            return read_video_gop(source)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(422, "Expected a readable file with video frames") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video frame lookup timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not read video frames") from error
 
 
 @app.post(
