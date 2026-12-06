@@ -1,3 +1,4 @@
+from functools import partial
 from io import BytesIO
 from os import getenv
 from pathlib import Path
@@ -25,13 +26,14 @@ from ..services.video_audio_tracks import package_audio_tracks
 from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
 from ..services.video_metadata import read_video_metadata
+from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.video_motion_estimation import visualize_motion_vectors
 from ..services.video_resolution import resize_video
 from ..services.video_tracks import read_mp4_tracks
 
 app = FastAPI(
     title="Practice 1 Video Coding",
-    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video")],
+    openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video", "AI Check")],
 )
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
 MAX_VIDEO_UPLOAD_BYTES = 256 * 1024 * 1024
@@ -298,22 +300,16 @@ def change_video_chroma(video: UploadFile, sampling: Literal["4:4:4", "4:2:2", "
             directory.cleanup()
 
 
-@app.post(
-    "/video/metadata",
-    tags=["Video"],
-    summary="Seminar 2 · Exercise 4 · Read video metadata",
-    dependencies=[Depends(reserve_image_processing_slot)],
-)
-def video_metadata(video: UploadFile):
-    """Return metadata for the first video stream, with null for unavailable values."""
+def inspect_uploaded_metadata(video, route, reader, *, params=None):
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
     try:
         if worker_url := getenv("FFMPEG_URL"):
             response = httpx.post(
-                f"{worker_url}/video/metadata",
-                files={"video": ("input", video.file, "application/octet-stream")},
+                f"{worker_url}{route}",
+                params=params,
+                files={"video": (video.filename or "input", video.file, "application/octet-stream")},
                 timeout=40, trust_env=False,
             )
             if response.status_code in (413, 422, 503, 504):
@@ -325,7 +321,7 @@ def video_metadata(video: UploadFile):
             source = Path(directory) / "input"
             with source.open("wb") as file:
                 copyfileobj(video.file, file)
-            return read_video_metadata(source)
+            return reader(source)
     except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Expected a readable file with a video stream") from error
     except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
@@ -334,6 +330,17 @@ def video_metadata(video: UploadFile):
         raise HTTPException(502, "FFmpeg service could not read video metadata") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video metadata") from error
+
+
+@app.post(
+    "/video/metadata",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 4 · Read video metadata",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def video_metadata(video: UploadFile):
+    """Return metadata for the first video stream, with null for unavailable values."""
+    return inspect_uploaded_metadata(video, "/video/metadata", read_video_metadata)
 
 
 @app.post(
@@ -481,6 +488,36 @@ def video_yuv_histogram(video: UploadFile):
     finally:
         if download is None:
             directory.cleanup()
+
+
+@app.post(
+    "/ai-check/video/metadata/gemini",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Gemini 4 Neon",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_model=GeminiVideoMetadata,
+)
+def gemini_video_metadata(video: UploadFile):
+    """Return a flat summary of the first video stream, including the upload filename."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/gemini",
+        partial(read_gemini_metadata, filename=video.filename or "input"),
+    )
+
+
+@app.post(
+    "/ai-check/video/metadata/claude",
+    tags=["AI Check"],
+    summary="Seminar 2 · Exercise 10 · Claude Sonnet 5.5",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def claude_video_metadata(video: UploadFile, raw: bool = False):
+    """Return container, video, and audio metadata. Set raw=true for FFprobe's full report."""
+    return inspect_uploaded_metadata(
+        video, "/ai-check/video/metadata/claude",
+        partial(read_claude_metadata, filename=video.filename or "input", raw=raw),
+        params={"raw": raw},
+    )
 
 
 app.include_router(image_routes)
