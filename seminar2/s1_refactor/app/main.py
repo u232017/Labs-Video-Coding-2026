@@ -16,18 +16,19 @@ from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 from starlette.background import BackgroundTask
 
-from ..services.chroma import change_chroma_sampling
-from ..services.codec_comparison import compare_codecs
 from ..services.colorTranslator import ColorTranslator
+from ..services.image_chroma import change_chroma_sampling
+from ..services.image_codec_comparison import compare_codecs
+from ..services.image_resize import image_resize
 from ..services.mini_jpeg import encode_jpeg
 from ..services.resize import image_resize
-from ..services.video import (
-    change_video_chroma_sampling,
-    package_audio_tracks,
-    read_mp4_tracks,
-    read_video_metadata,
-)
+from ..services.video_audio_tracks import package_audio_tracks
+from ..services.video_chroma import change_video_chroma_sampling
+from ..services.video_histogram import render_yuv_histogram
+from ..services.video_metadata import read_video_metadata
 from ..services.video_motion_estimation import visualize_motion_vectors
+from ..services.video_resolution import resize_video
+from ..services.video_tracks import read_mp4_tracks
 
 app = FastAPI(
     title="Practice 1 Video Coding",
@@ -231,22 +232,7 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / filename
-            subprocess.run(
-                [
-                    "ffmpeg", "-nostdin", "-v", "error",
-                    "-protocol_whitelist", "file",
-                    "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm",
-                    "-i", str(source),
-                    "-map", "0:v:0", "-map", "0:a:0?",
-                    "-vf", f"scale={width}:{height},setsar=1",
-                    "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
-                    "-c:a", "copy" if video is None else "aac",
-                    "-movflags", "+faststart", str(converted),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=300,
-            )
+            resize_video(source, converted, width, height, copy_audio=video is None)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:
         raise HTTPException(504, "Video conversion timed out") from error
@@ -426,10 +412,9 @@ def video_tracks(video: UploadFile):
     responses={200: {"content": {"video/mp4": {}}}},
 )
 def video_motion_vectors(video: UploadFile):
-    """Upload H.264 video and download an MP4 with macroblocks and optical-flow arrows.
+    """Return an MP4 with macroblock outlines and optical-flow arrows.
 
     Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
-    The grid shows individual 16-pixel macroblocks through 1080p and groups them at higher resolutions.
     """
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
@@ -443,7 +428,9 @@ def video_motion_vectors(video: UploadFile):
             copyfileobj(video.file, file)
         visualize_motion_vectors(source, output)
         download = FileResponse(
-            output, media_type="video/mp4", filename=output.name,
+            output,
+            media_type="video/mp4",
+            filename=output.name,
             background=BackgroundTask(directory.cleanup),
         )
         return download
@@ -453,6 +440,45 @@ def video_motion_vectors(video: UploadFile):
         raise HTTPException(504, "Motion vector visualization timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not create the motion vector visualization") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
+    "/video/yuv-histogram",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 8 · Render a YUV histogram",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_yuv_histogram(video: UploadFile):
+    """Return an MP4 with side-by-side Y, U, and V histograms for each frame."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "yuv_histogram.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        render_yuv_histogram(source, output)
+        download = FileResponse(
+            output,
+            media_type="video/mp4",
+            filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "YUV histogram conversion timed out") from error
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Expected a readable file with a video stream") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not render the YUV histogram") from error
     finally:
         if download is None:
             directory.cleanup()

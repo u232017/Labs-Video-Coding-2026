@@ -1,5 +1,6 @@
 from io import BytesIO
 from random import Random
+import subprocess
 from threading import BoundedSemaphore
 
 import pytest
@@ -150,3 +151,32 @@ def test_invalid_image_is_rejected(client):
     response = client.post("/jpeg/encode", files={"image": ("bad.png", b"invalid")})
     assert response.status_code == 422
     assert response.json()["detail"] == "Expected a readable PNG or JPEG"
+
+
+@pytest.fixture(scope="module")
+def video_upload(tmp_path_factory):
+    clip = tmp_path_factory.mktemp("video") / "clip.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=21",
+            "-f", "lavfi", "-i", "sine=d=21", "-c:v", "libx264", "-c:a", "aac",
+            str(clip),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    return {"video": ("clip.mp4", clip.read_bytes(), "video/mp4")}
+
+
+@pytest.mark.parametrize(("route", "params", "media_type"), [
+    ("resolution", {"resolution": "160x90"}, "video/mp4"),
+    ("chroma", {"sampling": "4:4:4"}, "video/mp4"),
+    ("metadata", {}, "application/json"),
+    ("tracks", {}, "application/json"),
+    ("audio-tracks", {}, "application/zip"),
+    ("yuv-histogram", {}, "video/mp4"),
+])
+def test_video_routes_use_services(client, video_upload, tmp_path, monkeypatch, route, params, media_type):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    response = client.post(f"/video/{route}", params=params, files=video_upload)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == media_type

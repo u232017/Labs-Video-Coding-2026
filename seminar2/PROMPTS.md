@@ -1,59 +1,14 @@
 # Seminar 2 prompts
-## Big Buck Bunny resolution
 
-**My prompt**
+## Exercise prompts
 
-> Implement `POST /video/resolution` in `seminar2/s1_refactor/app/main.py`. Use FFmpeg to resize Big Buck Bunny to the requested dimensions and return the converted video. Verify the output resolution and record the prompt here.
-
-**Codex response (summary)**
-
-Added the endpoint with a downloadable MP4 response. Verified with the full Big Buck Bunny clip that a 160 × 90 conversion preserved the AAC audio and duration.
-
-## Testing the endpoint with curl and Swagger
-
-**My prompts**
-
-> Why does the curl request to `POST /video/resolution` fail?
-
-> Why does Swagger return HTTP 422 when I try the endpoint?
-
-**Codex response (summary)**
-
-The API on port 8000 was an older instance and returned HTTP 404. The new instance responded on port 8001 and produced a 160 × 90 MP4. HTTP 422 indicated a validation error. At that stage, the endpoint required an even integer for both width and height.
-
-## Video uploads and saved results
-
-**My prompts**
-
-> Let me upload a video in Swagger, as I do for the image endpoints.
-
-> Let me choose a preset resolution and save each converted video in a folder ignored by Git.
-
-> Check why the updated endpoint is missing or fails when I open Swagger.
-
-> Is it normal for the conversion to take this long?
-
-**Codex response (summary)**
-
-Added optional video uploads with Big Buck Bunny as the default source. Added a resolution dropdown and saved each result under a unique name in `seminar2/video_outputs/`. Verified the saved resolution and the Git ignore rule with an actual upload. At the time, the updated API ran on port 8002. Codex explained that FFmpeg re-encodes the entire clip and Swagger waits for the response.
-
-## Playback and downloads
-
-**My prompts**
-
-> Check why I cannot open the converted MP4 files.
-
-> Run the API so I can watch the converted video in the browser and download it afterward.
-
-> Swagger shows “Failed to fetch”. Run Seminar 2 on port 8000 again.
-
-> What do the video's GET endpoints do? I only see the download.
-
-> Remove the GET endpoints and keep the conversion download.
-
-**Codex response (summary)**
-
-Verified that the saved MP4s contained H.264 video and AAC audio. Added and tested a browser player and a route to serve the MP4, then moved the updated API back to port 8000. Removed both GET routes after the follow-up request and verified that the conversion POST remained available to save and download the MP4.
+- [Exercise 1 ? AI guides with and without repository context](Exercise1_sources/PROMPTS.md)
+- [Exercise 2 ? Video resolution](Exercise2_sources/PROMPTS.md)
+- [Exercise 3 ? Video chroma subsampling](Exercise3_sources/PROMPTS.md)
+- [Exercise 4 ? Video metadata](Exercise4_sources/PROMPTS.md)
+- [Exercise 5 ? Audio track packaging](Exercise5_sources/PROMPTS.md)
+- [Exercise 6 ? MP4 track inspection](Exercise6_sources/PROMPTS.md)
+- [Exercise 8 ? YUV histogram](Exercise8_sources/PROMPTS.md)
 
 ## Merge resolution and local Swagger
 
@@ -130,3 +85,31 @@ Combined the duplicate color and video-tracks declarations to preserve both thei
 **Codex response (summary)**
 
 Tagged image resize and chroma as Images, restored the original resolution, chroma, and metadata titles, and ordered the Video group by exercise number.
+
+## Prompt files by exercise
+
+**My prompt**
+
+> Put each Seminar 2 exercise's prompts in the `PROMPTS.md` file in its own exercise folder.
+
+**Codex response (summary)**
+
+Moved the resolution history to Exercise 2, documented the guide requests for Exercise 1 from the comparison, and linked the existing Exercise 3?6 logs. The main log records the shared API work.
+
+## Video service organization
+
+**My prompt**
+
+> Give each video operation its own service module, following the structure used for the image services.
+
+**Codex response (summary)**
+
+Separated resolution, chroma, metadata, audio packaging, track inspection, and the YUV histogram into their own modules. Moved the resolution FFmpeg command out of the API handler and verified all six endpoints with a generated video fixture. The suite passed 80 tests with 80.49% coverage.
+
+**My follow-up prompt**
+
+> Give the image service modules an `image_` prefix to match the video service naming.
+
+**Codex response (summary)**
+
+Renamed the image modules to `image_resize.py`, `image_chroma.py`, and `image_codec_comparison.py` and updated the application and test imports.
