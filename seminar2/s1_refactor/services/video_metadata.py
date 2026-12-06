@@ -5,19 +5,23 @@ import subprocess
 from .video_formats import VIDEO_FORMATS
 
 
-def read_video_metadata(source):
+def probe_metadata(source, *output_options):
     result = subprocess.run(
         [
             "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-            "-format_whitelist", VIDEO_FORMATS, "-select_streams", "V:0",
-            "-show_entries",
-            "stream=codec_name,profile,level,width,height,bit_rate,avg_frame_rate,pix_fmt,duration"
-            ":format=bit_rate,duration",
-            "-of", "json", str(source),
+            "-format_whitelist", VIDEO_FORMATS, *output_options, "-of", "json", str(source),
         ],
         check=True, capture_output=True, timeout=30,
     )
-    metadata = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def read_video_metadata(source):
+    metadata = probe_metadata(
+        source, "-select_streams", "V:0", "-show_entries",
+        "stream=codec_name,profile,level,width,height,bit_rate,avg_frame_rate,pix_fmt,duration"
+        ":format=bit_rate,duration",
+    )
     if not metadata.get("streams"):
         raise ValueError("No video stream found")
 
