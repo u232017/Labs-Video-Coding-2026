@@ -21,10 +21,12 @@ from ..services.image_chroma import change_chroma_sampling
 from ..services.image_codec_comparison import compare_codecs
 from ..services.image_resize import image_resize
 from ..services.mini_jpeg import encode_jpeg
+from ..services.resize import image_resize
 from ..services.video_audio_tracks import package_audio_tracks
 from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
 from ..services.video_metadata import read_video_metadata
+from ..services.video_motion_estimation import visualize_motion_vectors
 from ..services.video_resolution import resize_video
 from ..services.video_tracks import read_mp4_tracks
 
@@ -402,6 +404,48 @@ def video_tracks(video: UploadFile):
 
 
 @app.post(
+    "/video/motion-vectors",
+    tags=["Video"],
+    summary="Seminar 2 · Exercise 7 · Show macroblocks and motion vectors",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/mp4": {}}}},
+)
+def video_motion_vectors(video: UploadFile):
+    """Return an MP4 with macroblock outlines and optical-flow arrows.
+
+    Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
+    """
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    source = Path(directory.name) / "input"
+    output = Path(directory.name) / "motion_vectors.mp4"
+    download = None
+    try:
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        visualize_motion_vectors(source, output)
+        download = FileResponse(
+            output,
+            media_type="video/mp4",
+            filename=output.name,
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise HTTPException(422, "Expected a readable H.264 video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Motion vector visualization timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not create the motion vector visualization") from error
+    finally:
+        if download is None:
+            directory.cleanup()
+
+
+@app.post(
     "/video/yuv-histogram",
     tags=["Video"],
     summary="Seminar 2 · Exercise 8 · Render a YUV histogram",
@@ -423,7 +467,9 @@ def video_yuv_histogram(video: UploadFile):
             copyfileobj(video.file, file)
         render_yuv_histogram(source, output)
         download = FileResponse(
-            output, media_type="video/mp4", filename=output.name,
+            output,
+            media_type="video/mp4",
+            filename=output.name,
             background=BackgroundTask(directory.cleanup),
         )
         return download
