@@ -15,7 +15,8 @@ from .optical_flow import (
     motion_grid,
     render_motion_overlay,
 )
-from .video import VIDEO_FORMATS, read_video_metadata
+from .video_formats import VIDEO_FORMATS
+from .video_metadata import read_video_metadata
 
 
 def write_optical_flow(input_args, overlay, deadline, grid):

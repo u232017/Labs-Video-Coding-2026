@@ -21,7 +21,6 @@ from ..services.image_chroma import change_chroma_sampling
 from ..services.image_codec_comparison import compare_codecs
 from ..services.image_resize import image_resize
 from ..services.mini_jpeg import encode_jpeg
-from ..services.resize import image_resize
 from ..services.video_audio_tracks import package_audio_tracks
 from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
