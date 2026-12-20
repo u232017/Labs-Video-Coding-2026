@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from seminar2.s1_refactor.services import colorTranslator, dct, dwt, image_resize, run_length, zigzag
+from practice2.structure.services import colorTranslator, dct, dwt, image_resize, run_length, zigzag
 
 
 def test_rgb_to_yuv_primary_colors():

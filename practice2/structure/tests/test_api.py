@@ -7,9 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from seminar2.s1_refactor.app import main
-from seminar2.s1_refactor.app.main import app
-from seminar2.s1_refactor.services import video_metadata_ai
+from practice2.structure.app import main
+from practice2.structure.app.main import app
+from practice2.structure.services import video_metadata_ai
 
 
 @pytest.fixture
