@@ -1,0 +1,61 @@
+# Practice 2 · Exercise 1 · Level up your agent
+
+## My prompt (summary)
+
+> Start from our Seminar 2 agent setup, improve it for Practice 2 and use it to complete a real task. Save the setup and the first task log.
+
+## What we improved
+
+The [Seminar 2 context](../../seminar2/Exercise1_sources/AI_CONTEXT.md) still points to Practice 1 for several commands. We wrote a [Practice 2 guide](AI_CONTEXT.md) with the current package, video inputs, Docker commands and a reusable task prompt. We put [AGENTS.md](../AGENTS.md) at the root of Practice 2 so the rules also apply when the agent works inside the API folder.
+
+## First task · Give the Docker project a clear name
+
+We chose this task after seeing our previous project name, `s1_refactor`, in Docker Desktop. We wanted our teacher to be able to identify Practice 2 when starting it from a fresh checkout.
+
+**Task prompt we used as a brief**
+
+> Check which project name Docker Compose chooses for Practice 2. Make it default to `practice2` without changing the API or worker configuration. Verify the result without stopping the running lab.
+
+**Agent actions and results**
+
+1. We checked the resolved configuration. The default name was `structure`, taken from the folder. The running project had been started with an explicit name using `-p s1_refactor`.
+2. The agent added `name: practice2` at the top of [compose.yaml](../structure/compose.yaml).
+3. The agent compared the full `services` section of the resolved JSON before and after the edit. Both sections were identical, including the port, volumes and health check.
+
+| Check | Observed result |
+| --- | --- |
+| Default project name | `structure` → `practice2` |
+| Services | `ffmpeg` and `api` |
+| Default image names | `practice2-ffmpeg` and `practice2-api` |
+| Published API port | `127.0.0.1:8000` |
+
+**How to repeat the checks from the repository root**
+
+```powershell
+$f = 'practice2/structure/compose.yaml'
+(docker compose -f $f config --format json | ConvertFrom-Json).name
+docker compose -f $f config --services
+docker compose -f $f config --images
+```
+
+These checks confirmed the new default without restarting Docker containers. The existing project keeps its old name. To see the new group in Docker Desktop, start the project without a `-p` override once port 8000 is free.
+
+## Follow-up · What changed and why?
+
+**My prompt (translated)**
+
+> What did you do and why?
+
+**Agent response (summary)**
+
+The guide gives the agent the current paths and examples. The project rules explain where to make changes and how to verify them. We chose the Docker name as a first task because the previous name made it hard to tell which lab was running. The change left the API endpoints and algorithms untouched.
+
+## Follow-up · Document Practice 2
+
+**My prompt (translated)**
+
+> Update the README and keep adding these requests to the prompt log.
+
+**Agent response (summary)**
+
+Updated the [repository README](../../README.md#practice-2) with links to the exercise files, Docker startup and shutdown commands, a health check, Swagger examples and the test command. Documented how to use an uploaded video when the sample is missing. Checked the local links and confirmed that Compose resolves the image names to `practice2-api` and `practice2-ffmpeg`. The running containers were left unchanged.

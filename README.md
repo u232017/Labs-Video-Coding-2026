@@ -4,7 +4,9 @@ Labs repository for the **Video Coding** subject from the 2026-27 course.
 
 ## Content
 
-We'll update this repository with every exercise, implementation and result obtained throughout the video coding labs.
+- [Seminar 1](seminar1/) and [Practice 1](#practice-1---exercise-8) cover image processing and compression.
+- [Seminar 2](seminar2/README.md) introduces video processing and analysis with FFmpeg and FFprobe.
+- [Practice 2](#practice-2) builds on the Seminar 2 API and includes our agent setup and task logs.
 
 ## Usage
 
@@ -123,4 +125,47 @@ curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/jpeg/encode?quality=50"
 
 # POST /image/compare-codecs
 curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/image/compare-codecs?target_size_bytes=100000"
+```
+
+## Practice 2
+
+The [Practice 2 API](practice2/structure/app/main.py) runs from `practice2/structure`. It includes the image operations from Practice 1 and the video tools from Seminar 2.
+
+### Exercise 1 · Level up your agent
+
+We adapted the [Seminar 2 guide](seminar2/Exercise1_sources/AI_CONTEXT.md) so the agent can find the right lab, run its tests and check its work.
+
+| File | What it contains |
+| --- | --- |
+| [AI_CONTEXT.md](practice2/Exercise1_sources/AI_CONTEXT.md) | API structure, sample inputs, reusable commands and a task prompt |
+| [AGENTS.md](practice2/AGENTS.md) | Rules for editing, testing and documenting Practice 2 |
+| [PROMPTS.md](practice2/Exercise1_sources/PROMPTS.md) | First task, verification results and follow-up requests |
+
+For its first task, the agent set the default [Docker Compose project name](practice2/structure/compose.yaml) to `practice2` so we can identify the lab in Docker Desktop. We compared the resolved configuration before and after the change. Both service definitions stayed the same.
+
+### Run Practice 2
+
+Start Docker Desktop and run these commands in PowerShell from the repository root. Check that port 8000 is free first. If you previously launched this lab as `s1_refactor`, stop that project before starting `practice2`. Changing the default name leaves existing containers running.
+
+```powershell
+$compose = 'practice2/structure/compose.yaml'
+docker compose -f $compose up --build -d --wait
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `practice2`. Only the API publishes a host port. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoints.
+
+- **Inspect a GOP.** Upload a short clip to `POST /video/gop`. Leave `g` and `bf` blank to inspect the original frames. Set `g=48` and `bf=2` to re-encode the clip and compare frame types and sizes.
+- **Resize a video.** Upload a file to `POST /video/resolution` or place the optional sample at `practice2/bbb_mp4/BigBuckBunny_320x180.mp4`. Git excludes the sample. Without either input, the endpoint returns HTTP 503.
+
+Run the full test suite in a temporary container from the repository root.
+
+```powershell
+docker compose -f practice2/structure/compose.yaml run --build --rm --no-deps api python -m pytest -q
+```
+
+Stop Practice 2 when you finish.
+
+```powershell
+docker compose -f practice2/structure/compose.yaml down
 ```
