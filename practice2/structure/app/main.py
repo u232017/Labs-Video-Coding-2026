@@ -33,7 +33,7 @@ from ..services.video_resolution import resize_video
 from ..services.video_tracks import read_mp4_tracks
 
 app = FastAPI(
-    title="Practice 1 Video Coding",
+    title="Practice 2 Video Coding",
     openapi_tags=[{"name": name} for name in ("Health", "Color", "Images", "JPEG", "Video", "AI Check")],
 )
 MAX_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024
