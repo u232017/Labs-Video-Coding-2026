@@ -59,3 +59,14 @@ The guide gives the agent the current paths and examples. The project rules expl
 **Agent response (summary)**
 
 Updated the [repository README](../../README.md#practice-2) with links to the exercise files, Docker startup and shutdown commands, a health check, Swagger examples and the test command. Documented how to use an uploaded video when the sample is missing. Checked the local links and confirmed that Compose resolves the image names to `practice2-api` and `practice2-ffmpeg`. The running containers were left unchanged.
+
+
+## Follow-up · Update the architecture guide
+
+**My prompt (translated)**
+
+> Use the existing README as the starting point and update the diagram, architecture and examples to match Practice 2.
+
+**Agent response (summary)**
+
+Reworked the existing architecture section and Mermaid diagram around the two Practice 2 containers. Kept the image examples, added video requests and updated local startup, Docker and test commands. Checked the routing logic in `app/main.py`, verified the local documentation links and found all 16 paths from the running OpenAPI schema in the README. The curl examples were not run individually.
