@@ -9,6 +9,8 @@
 - [Exercise 5 ? Audio track packaging](Exercise5_sources/PROMPTS.md)
 - [Exercise 6 ? MP4 track inspection](Exercise6_sources/PROMPTS.md)
 - [Exercise 8 ? YUV histogram](Exercise8_sources/PROMPTS.md)
+- [Exercise 9 · GOP explorer](exercise9_sources/PROMPTS.md)
+- [Exercise 10 · Video metadata implementation comparison](Exercise10_sources/PROMPTS.md)
 
 ## Merge resolution and local Swagger
 
