@@ -63,6 +63,15 @@ flowchart TB
 
 The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG and forwards video uploads for chroma and metadata processing. The worker has no `FFMPEG_URL`, so it runs the corresponding [service modules](practice2/structure/services/) locally. A standalone API without this variable also runs these operations locally.
 
+### Service folders
+
+| Folder | Responsibilities |
+| --- | --- |
+| [images](practice2/structure/services/images/) | Resize, chroma sampling and JPEG vs JPEG 2000 comparison |
+| [videos](practice2/structure/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma and resolution |
+| [color](practice2/structure/services/color/) | RGB and YUV conversion |
+| [compression](practice2/structure/services/compression/) | Mini-JPEG, DCT, wavelets, zigzag ordering and run-length coding |
+
 ### Endpoints
 
 `GET /` opens Swagger UI and `GET /health` reports the service status. The operations below use `POST`. Send RGB values as JSON and upload files with the multipart field `image` or `video`.
@@ -168,15 +177,3 @@ Stop Practice 2 when you finish.
 ```powershell
 docker compose -f practice2/structure/compose.yaml down
 ```
-
-### Exercise 1 · Level up your agent
-
-We adapted the [Seminar 2 guide](seminar2/Exercise1_sources/AI_CONTEXT.md) so the agent can find the right lab, run its tests and check its work.
-
-| File | What it contains |
-| --- | --- |
-| [AI_CONTEXT.md](practice2/Exercise1_sources/AI_CONTEXT.md) | API structure, sample inputs, reusable commands and a task prompt |
-| [AGENTS.md](practice2/AGENTS.md) | Rules for editing, testing and documenting Practice 2 |
-| [PROMPTS.md](practice2/Exercise1_sources/PROMPTS.md) | First task, verification results and follow-up requests |
-
-For its first task, the agent set the default [Docker Compose project name](practice2/structure/compose.yaml) to `practice2` so we can identify the lab in Docker Desktop. We compared the resolved configuration before and after the change. Both service definitions stayed the same.

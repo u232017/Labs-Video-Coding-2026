@@ -8,6 +8,8 @@ Run commands from the repository root. Start with the [project rules](../AGENTS.
 
 The [Compose file](../structure/compose.yaml) exposes only the API on `127.0.0.1:8000`. The API can forward requests to `http://ffmpeg:8000` using `FFMPEG_URL`. Check the route first. For example, GOP inspection calls FFprobe locally. The worker has no forwarding URL, which prevents a loop.
 
+Inside `services/`, use `images/` for image operations, `videos/` for video and audio tracks, `color/` for color conversion and `compression/` for mini-JPEG and its related coding algorithms. For example, GOP inspection lives in [videos/video_gop.py](../structure/services/videos/video_gop.py).
+
 ## Choose a check
 
 | Change | What to verify |

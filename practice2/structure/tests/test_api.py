@@ -9,7 +9,7 @@ from PIL import Image
 
 from practice2.structure.app import main
 from practice2.structure.app.main import app
-from practice2.structure.services import video_metadata_ai
+from practice2.structure.services.videos import video_metadata_ai
 
 
 @pytest.fixture

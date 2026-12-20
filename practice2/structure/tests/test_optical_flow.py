@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from practice2.structure.app.main import app
-from practice2.structure.services.optical_flow import (
+from practice2.structure.services.videos.optical_flow import (
     GRID_LINE,
     LOCAL_ARROW,
     SCENE_ARROW,
@@ -17,7 +17,7 @@ from practice2.structure.services.optical_flow import (
     render_motion_overlay,
     track_features,
 )
-from practice2.structure.services.video_motion_estimation import write_optical_flow
+from practice2.structure.services.videos.video_motion_estimation import write_optical_flow
 
 
 @pytest.fixture

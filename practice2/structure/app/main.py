@@ -17,20 +17,20 @@ from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 from starlette.background import BackgroundTask
 
-from ..services.colorTranslator import ColorTranslator
-from ..services.image_chroma import change_chroma_sampling
-from ..services.image_codec_comparison import compare_codecs
-from ..services.image_resize import image_resize
-from ..services.mini_jpeg import encode_jpeg
-from ..services.video_audio_tracks import package_audio_tracks
-from ..services.video_chroma import change_video_chroma_sampling
-from ..services.video_histogram import render_yuv_histogram
-from ..services.video_gop import encode_video_gop, read_video_gop
-from ..services.video_metadata import read_video_metadata
-from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
-from ..services.video_motion_estimation import visualize_motion_vectors
-from ..services.video_resolution import resize_video
-from ..services.video_tracks import read_mp4_tracks
+from ..services.color.colorTranslator import ColorTranslator
+from ..services.images.image_chroma import change_chroma_sampling
+from ..services.images.image_codec_comparison import compare_codecs
+from ..services.images.image_resize import image_resize
+from ..services.compression.mini_jpeg import encode_jpeg
+from ..services.videos.video_audio_tracks import package_audio_tracks
+from ..services.videos.video_chroma import change_video_chroma_sampling
+from ..services.videos.video_histogram import render_yuv_histogram
+from ..services.videos.video_gop import encode_video_gop, read_video_gop
+from ..services.videos.video_metadata import read_video_metadata
+from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
+from ..services.videos.video_motion_estimation import visualize_motion_vectors
+from ..services.videos.video_resolution import resize_video
+from ..services.videos.video_tracks import read_mp4_tracks
 
 app = FastAPI(
     title="Practice 2 Video Coding",

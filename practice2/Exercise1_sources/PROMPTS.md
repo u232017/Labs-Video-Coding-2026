@@ -42,7 +42,7 @@ These checks confirmed the new default without restarting Docker containers. The
 
 ## Follow-up · What changed and why?
 
-**My prompt (translated)**
+**My prompt**
 
 > What did you do and why?
 
@@ -52,7 +52,7 @@ The guide gives the agent the current paths and examples. The project rules expl
 
 ## Follow-up · Document Practice 2
 
-**My prompt (translated)**
+**My prompt**
 
 > Update the README and keep adding these requests to the prompt log.
 
@@ -63,10 +63,21 @@ Updated the [repository README](../../README.md#practice-2) with links to the ex
 
 ## Follow-up · Update the architecture guide
 
-**My prompt (translated)**
+**My prompt**
 
 > Use the existing README as the starting point and update the diagram, architecture and examples to match Practice 2.
 
 **Agent response (summary)**
 
 Reworked the existing architecture section and Mermaid diagram around the two Practice 2 containers. Kept the image examples, added video requests and updated local startup, Docker and test commands. Checked the routing logic in `app/main.py`, verified the local documentation links and found all 16 paths from the running OpenAPI schema in the README. The curl examples were not run individually.
+
+
+## Follow-up · Organize the service modules
+
+**My prompt**
+
+> Group the files in services by purpose. For example, put the image files in an images folder.
+
+**Agent response (summary)**
+
+Moved 20 Python modules into `images`, `videos`, `color` and `compression`. Updated the API, mini-JPEG and test imports, the README and the agent guide. The full Docker test suite passed all 102 tests with 82.84% coverage and one Starlette deprecation warning. The checks ran in a temporary container.
