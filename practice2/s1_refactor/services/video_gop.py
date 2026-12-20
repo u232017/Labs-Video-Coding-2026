@@ -4,6 +4,20 @@ import subprocess
 from .video_formats import VIDEO_FORMATS
 
 
+def encode_video_gop(source, output, g, bf):
+    subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
+            "-i", str(source), "-map", "0:V:0", "-an",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+            "-pix_fmt", "yuv420p", "-sc_threshold", "0",
+            "-g", str(g), "-bf", str(bf), str(output),
+        ],
+        check=True, capture_output=True, timeout=300,
+    )
+
+
 def read_video_gop(source):
     result = subprocess.run(
         [

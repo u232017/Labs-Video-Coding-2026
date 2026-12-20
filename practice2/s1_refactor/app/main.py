@@ -25,7 +25,7 @@ from ..services.mini_jpeg import encode_jpeg
 from ..services.video_audio_tracks import package_audio_tracks
 from ..services.video_chroma import change_video_chroma_sampling
 from ..services.video_histogram import render_yuv_histogram
-from ..services.video_gop import read_video_gop
+from ..services.video_gop import encode_video_gop, read_video_gop
 from ..services.video_metadata import read_video_metadata
 from ..services.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.video_motion_estimation import visualize_motion_vectors
@@ -497,8 +497,12 @@ def video_yuv_histogram(video: UploadFile):
     summary="Seminar 2 · Exercise 9 · Inspect video frame types and sizes",
     dependencies=[Depends(reserve_image_processing_slot)],
 )
-def video_gop(video: UploadFile):
-    """Return frame types and encoded packet sizes in presentation order."""
+def video_gop(
+    video: UploadFile,
+    g: int | None = Query(None, ge=1, le=2_147_483_647, description="Maximum GOP length in frames (default when encoding: 48)."),
+    bf: int | None = Query(None, ge=0, le=16, description="Maximum consecutive B-frames (default when encoding: 3)."),
+):
+    """Inspect the upload as-is, or re-encode with H.264 when g or bf is supplied."""
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
@@ -507,11 +511,18 @@ def video_gop(video: UploadFile):
             source = Path(directory) / "input"
             with source.open("wb") as file:
                 copyfileobj(video.file, file)
-            return read_video_gop(source)
+            if g is None and bf is None:
+                return read_video_gop(source)
+
+            g = 48 if g is None else g
+            bf = 3 if bf is None else bf
+            output = Path(directory) / "encoded.mp4"
+            encode_video_gop(source, output, g, bf)
+            return {"g": g, "bf": bf, **read_video_gop(output)}
     except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Expected a readable file with video frames") from error
     except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video frame lookup timed out") from error
+        raise HTTPException(504, "Video encoding or frame lookup timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video frames") from error
 
