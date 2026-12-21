@@ -35,7 +35,7 @@ We chose this task after seeing our previous project name, `s1_refactor`, in Doc
 **Agent actions and results**
 
 1. We checked the resolved configuration. The default name was `structure`, taken from the folder. The running project had been started with an explicit name using `-p s1_refactor`.
-2. The agent added `name: practice2` at the top of [compose.yaml](../structure/compose.yaml).
+2. The agent added `name: practice2` at the top of [compose.yaml](../architecture/compose.yaml).
 3. The agent compared the full `services` section of the resolved JSON before and after the edit. Both sections were identical, including the port, volumes and health check.
 
 | Check | Observed result |
@@ -48,7 +48,7 @@ We chose this task after seeing our previous project name, `s1_refactor`, in Doc
 **How to repeat the checks from the repository root**
 
 ```powershell
-$f = 'practice2/structure/compose.yaml'
+$f = 'practice2/architecture/compose.yaml'
 (docker compose -f $f config --format json | ConvertFrom-Json).name
 docker compose -f $f config --services
 docker compose -f $f config --images
@@ -110,3 +110,10 @@ The resize request returned an MP4. We submitted the original and resized videos
 > Add the test results to log.md.
 
 We ran the full Practice 2 suite in Docker and added the command, coverage and Starlette warning to [log.md](log.md).
+
+
+## Follow-up | Rename the Practice 2 folder
+
+> Rename the folder from structure to architecture.
+
+Updated the Python imports, Dockerfiles, pytest configuration and documentation. Both Compose services resolved correctly and all 102 tests passed from the new folder. See the [test log](log.md).

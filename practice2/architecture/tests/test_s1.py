@@ -5,9 +5,9 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from practice2.structure.services.color import colorTranslator
-from practice2.structure.services.compression import dct, dwt, run_length, zigzag
-from practice2.structure.services.images import image_resize
+from practice2.architecture.services.color import colorTranslator
+from practice2.architecture.services.compression import dct, dwt, run_length, zigzag
+from practice2.architecture.services.images import image_resize
 
 
 def test_rgb_to_yuv_primary_colors():

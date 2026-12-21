@@ -49,16 +49,16 @@ The resize endpoint returned an MP4. These are the JSON responses from `POST /vi
 ## Practice 2 test suite | 2026-12-21
 
 ```powershell
-docker compose -f practice2/structure/compose.yaml run --build --rm --no-deps api python -m pytest -q
+docker compose -f practice2/architecture/compose.yaml run --build --rm --no-deps api python -m pytest -q
 ```
 
 Pytest output (excerpt, exit code 0):
 
 ```text
   /usr/local/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
-Name                                                             Stmts   Miss  Cover   Missing
-practice2/structure/services/videos/video_resolution.py              3      0   100%
-TOTAL                                                              804    138    83%
+Name                                                                Stmts   Miss  Cover   Missing
+practice2/architecture/services/videos/video_resolution.py              3      0   100%
+TOTAL                                                                 804    138    83%
 Required test coverage of 70% reached. Total coverage: 82.84%
-102 passed, 1 warning in 7.82s
+102 passed, 1 warning in 8.04s
 ```

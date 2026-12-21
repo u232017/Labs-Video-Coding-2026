@@ -4,11 +4,11 @@ We started with the [Seminar 2 guide](../../seminar2/Exercise1_sources/AI_CONTEX
 
 ## Find the right code
 
-Run commands from the repository root. Start with the [project rules](../AGENTS.md). Follow a request from [the FastAPI route](../structure/app/main.py) to its [service](../structure/services/) and [tests](../structure/tests/). Both Docker images load `practice2.structure.app.main:app`.
+Run commands from the repository root. Start with the [project rules](../AGENTS.md). Follow a request from [the FastAPI route](../architecture/app/main.py) to its [service](../architecture/services/) and [tests](../architecture/tests/). Both Docker images load `practice2.architecture.app.main:app`.
 
-The [Compose file](../structure/compose.yaml) exposes only the API on `127.0.0.1:8000`. The API can forward requests to `http://ffmpeg:8000` using `FFMPEG_URL`. Check the route first. For example, GOP inspection calls FFprobe locally. The worker has no forwarding URL, which prevents a loop.
+The [Compose file](../architecture/compose.yaml) exposes only the API on `127.0.0.1:8000`. The API can forward requests to `http://ffmpeg:8000` using `FFMPEG_URL`. Check the route first. For example, GOP inspection calls FFprobe locally. The worker has no forwarding URL, which prevents a loop.
 
-Inside `services/`, use `images/` for image operations, `videos/` for video and audio tracks, `color/` for color conversion and `compression/` for mini-JPEG and its related coding algorithms. For example, GOP inspection lives in [videos/video_gop.py](../structure/services/videos/video_gop.py).
+Inside `services/`, use `images/` for image operations, `videos/` for video and audio tracks, `color/` for color conversion and `compression/` for mini-JPEG and its related coding algorithms. For example, GOP inspection lives in [videos/video_gop.py](../architecture/services/videos/video_gop.py).
 
 ## Choose a check
 
@@ -23,12 +23,12 @@ For `POST /video/resolution`, upload a file as `video` or provide `practice2/bbb
 ## Reusable PowerShell commands
 
 ```powershell
-$compose = 'practice2/structure/compose.yaml'
+$compose = 'practice2/architecture/compose.yaml'
 docker compose -f $compose config --format json
 docker compose -f $compose run --build --rm --no-deps api python -m pytest -q
 ```
 
-The full suite checks the 70% coverage threshold in [pytest.ini](../structure/pytest.ini). For a live check, first confirm that port 8000 is free. If another lab owns it, identify that project before switching.
+The full suite checks the 70% coverage threshold in [pytest.ini](../architecture/pytest.ini). For a live check, first confirm that port 8000 is free. If another lab owns it, identify that project before switching.
 
 ```powershell
 docker compose -f $compose up --build -d --wait
@@ -46,7 +46,7 @@ With the API running and the sample mounted, call the existing endpoint from Pow
 curl.exe -fsS -X POST "http://127.0.0.1:8000/video/resolution?resolution=640x360" -o NUL -w "HTTP %{http_code} %{content_type} %{size_download}"
 ```
 
-Without an upload, the [resolution service](../structure/services/videos/video_resolution.py) copies the original audio. The API saves a uniquely named MP4 in `practice2/video_outputs/`, so `-o NUL` discards only the extra download. Check that the selected dimensions preserve the source aspect ratio. A larger frame does not recover detail missing from the source.
+Without an upload, the [resolution service](../architecture/services/videos/video_resolution.py) copies the original audio. The API saves a uniquely named MP4 in `practice2/video_outputs/`, so `-o NUL` discards only the extra download. Check that the selected dimensions preserve the source aspect ratio. A larger frame does not recover detail missing from the source.
 
 If the API returns 503, check the sample mount. If it returns 422, check the resolution options in Swagger. If the output fails verification, keep the measurements and report which check failed.
 
