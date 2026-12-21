@@ -65,6 +65,7 @@ python -m pip install -r practice2/architecture/requirements-test.txt
 ## Follow-up | Remove conftest.py
 
 **My prompt**
+
 > What does conftest.py do?
 
 It provided the same textured test frame to the API and optical-flow tests through a shared pytest fixture.
@@ -88,12 +89,6 @@ We sent a one-second H.264/AAC clip to the live endpoint for all four options. F
 **My prompt**
 
 > I watched the converted video and it looks good, but I can't see its properties when I open the downloaded file. Can you make sure the file itself contains the video codec, bitrate, resolution, frame rate, duration and audio codec in its metadata so I can check them in my media player without opening Swagger?
-
-**My follow-up prompts**
-
-> Go ahead and change the code.
-
-> Keep the properties visible.
 
 **Agent response**
 
