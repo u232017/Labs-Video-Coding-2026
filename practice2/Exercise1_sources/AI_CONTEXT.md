@@ -36,6 +36,20 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/docs).StatusCode
 ```
 
-## Reusable task prompt
+## Reusable video task
+
+> Resize the full Big Buck Bunny video to [width]x[height] through the Practice 2 API. Keep the original file and audio. Compare both files with FFprobe and report any change in frame count, frame rate or duration in log.md.
+
+With the API running and the sample mounted, call the existing endpoint from PowerShell. See the [execution log](log.md) for the FFprobe checks.
+
+```powershell
+curl.exe -fsS -X POST "http://127.0.0.1:8000/video/resolution?resolution=640x360" -o NUL -w "HTTP %{http_code} %{content_type} %{size_download}"
+```
+
+Without an upload, the [resolution service](../structure/services/videos/video_resolution.py) copies the original audio. The API saves a uniquely named MP4 in `practice2/video_outputs/`, so `-o NUL` discards only the extra download. Check that the selected dimensions preserve the source aspect ratio. A larger frame does not recover detail missing from the source.
+
+If the API returns 503, check the sample mount. If it returns 422, check the resolution options in Swagger. If the output fails verification, keep the measurements and report which check failed.
+
+## Reusable maintenance prompt
 
 > In Practice 2, reproduce [problem] using [input or command]. Change only [scope]. Keep [existing behavior] working. Repeat the check and record the before and after results, changed files and anything you could not verify.
