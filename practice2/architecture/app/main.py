@@ -31,6 +31,7 @@ from ..services.videos.video_metadata import read_video_metadata
 from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.videos.video_motion_estimation import visualize_motion_vectors
 from ..services.videos.video_resolution import resize_video
+from ..services.videos.video_ladder import build_ladder
 from ..services.videos.video_tracks import read_mp4_tracks
 
 app = FastAPI(
@@ -206,6 +207,7 @@ def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., 
 def video_resolution(
     resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
     video: UploadFile | None = None,
+    bitrate: int | None = Query(None, ge=1, le=100_000, description="Target video bitrate in kb/s (e.g. 2800). Leave blank for automatic quality."),
     width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
     height: int | None = Query(None, ge=2, le=2160, multiple_of=2, include_in_schema=False),
 ):
@@ -235,7 +237,7 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / filename
-            resize_video(source, converted, width, height, copy_audio=video is None)
+            resize_video(source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:
         raise HTTPException(504, "Video conversion timed out") from error
@@ -538,6 +540,27 @@ def video_gop(
 )
 def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description="Target video codec")):
     """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
+    return video_download(video, partial(convert_video, codec=codec))
+
+
+@app.post(
+    "/video/encoding-ladder",
+    tags=["Video"],
+    summary="Practice 2 · Exercise 4 · Encoding Ladder",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def encoding_ladder(video: UploadFile):
+    """Upload one video and download four H.264 MP4 files in a ZIP.
+
+    Video targets: 1080p at 5000, 720p at 2800, 480p at 1400 and 360p at 700 kb/s.
+    Smaller sources are upscaled. The first audio track is encoded as AAC if present.
+    """
+    return video_download(video, build_ladder, media_type="application/zip")
+
+
+def video_download(video, convert, media_type=None):
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
@@ -547,13 +570,13 @@ def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description=
         source = Path(directory.name) / "input"
         with source.open("wb") as file:
             copyfileobj(video.file, file)
-        output = convert_video(source, source.parent, codec)
+        output = convert(source, source.parent)
         download = FileResponse(
-            output, filename=output.name, media_type=f"video/{output.suffix[1:]}",
+            output, filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
             background=BackgroundTask(directory.cleanup),
         )
         return download
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Could not convert the uploaded video") from error
     except subprocess.TimeoutExpired as error:
         raise HTTPException(504, "Video conversion timed out") from error

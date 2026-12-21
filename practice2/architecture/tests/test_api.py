@@ -3,6 +3,8 @@ from io import BytesIO
 from random import Random
 import subprocess
 from threading import BoundedSemaphore
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import cv2
 import numpy as np
@@ -199,6 +201,64 @@ def test_video_routes_use_services(client, video_upload, tmp_path, monkeypatch, 
     response = client.post(f"/video/{route}", params=params, files=video_upload)
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
+
+
+def test_resolution_bitrate(client, video_upload, tmp_path, monkeypatch):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    params = {"resolution": "320x180", "bitrate": 450}
+    with patch.object(subprocess, "run", wraps=subprocess.run) as run:
+        result = client.post("/video/resolution", params=params, files=video_upload)
+    assert result.status_code == 200
+    command = run.call_args.args[0]
+    assert command[command.index("-b:v") + 1] == "450k"
+    assert command[command.index("-vf") + 1].startswith("scale=320:180")
+    for invalid in (0, 100001):
+        params["bitrate"] = invalid
+        assert client.post("/video/resolution", params=params, files=video_upload).status_code == 422
+
+
+def test_encoding_ladder(client, tmp_path):
+    source = tmp_path / "portrait.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=90x160:r=5:d=1",
+        "-c:v", "libx264", str(source),
+    ], check=True)
+    with patch.object(subprocess, "run", wraps=subprocess.run) as run:
+        response = client.post("/video/encoding-ladder", files={"video": ("clip.mp4", source.read_bytes())})
+    commands = [call.args[0] for call in run.call_args_list if call.args[0][0] == "ffmpeg"]
+    assert len(commands) == 1
+    command = commands[0]
+    assert command.count("-i") == 1
+    assert command.count("-vf") == 4
+    assert [command[i + 1] for i, flag in enumerate(command) if flag == "-b:v"] == [
+        "5000k", "2800k", "1400k", "700k",
+    ]
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    with ZipFile(BytesIO(response.content)) as bundle:
+        expected = {"1080p.mp4": (1920, 1080), "720p.mp4": (1280, 720),
+                    "480p.mp4": (854, 480), "360p.mp4": (640, 360)}
+        assert bundle.namelist() == list(expected)
+        for name, dimensions in expected.items():
+            path = bundle.extract(name, tmp_path)
+            streams = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", path,
+            ]))["streams"]
+            video, = streams
+            assert video["codec_name"] == "h264"
+            assert (video["width"], video["height"]) == dimensions
+            assert video["nb_frames"] == "5"
+
+
+def test_encoding_ladder_invalid_video(client):
+    assert client.post("/video/encoding-ladder").status_code == 422
+    response = client.post("/video/encoding-ladder", files={"video": ("bad.mp4", b"invalid")})
+    assert response.status_code == 422
+
+
+def test_ladder_has_no_query_controls(client):
+    route = client.get("/openapi.json").json()["paths"]["/video/encoding-ladder"]["post"]
+    assert not route.get("parameters")
 
 
 # Video: motion vectors
