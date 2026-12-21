@@ -110,10 +110,3 @@ The resize request returned an MP4. We submitted the original and resized videos
 > Add the test results to log.md.
 
 We ran the full Practice 2 suite in Docker and added the command, coverage and Starlette warning to [log.md](log.md).
-
-
-## Follow-up | Rename the Practice 2 folder
-
-> Rename the folder from structure to architecture.
-
-Updated the Python imports, Dockerfiles, pytest configuration and documentation. Both Compose services resolved correctly and all 102 tests passed from the new folder. See the [test log](log.md).
