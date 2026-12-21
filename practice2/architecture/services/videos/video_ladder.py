@@ -2,7 +2,8 @@ import subprocess
 from zipfile import ZipFile
 
 from .video_metadata import probe_metadata
-from .video_resolution import resize_video
+from .video_formats import VIDEO_FORMATS
+from .video_resolution import resize_output
 
 
 # Width, height and target video bitrate in decimal kb/s.
@@ -28,34 +29,27 @@ def _display_ratio(source):
     return ratio
 
 
-def _encode_level(resized, output, width, height, rate):
-    subprocess.run(
-        [
-            "ffmpeg", "-nostdin", "-v", "error",
-            "-i", str(resized), "-map", "0:V:0", "-map", "0:a:0?",
-            "-vf", f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
-            "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
-            "-b:v", f"{rate}k", "-maxrate", f"{rate * 12 // 10}k", "-bufsize", f"{rate * 2}k",
-            "-force_key_frames", "expr:gte(t,n_forced*2)", "-sc_threshold", "0",
-            "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", str(output),
-        ],
-        check=True, capture_output=True, timeout=300,
-    )
-
-
 def build_ladder(source, directory):
     ratio = _display_ratio(source)
-    resized = directory / "resized.mkv"
+    command = [
+        "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+        "-format_whitelist", VIDEO_FORMATS, "-i", str(source),
+    ]
+    outputs = []
+    # Decode once. Each output gets its own filter and single-pass encoder.
+    for width, height, rate in LADDER:
+        output = directory / f"{height}p.mp4"
+        outputs.append(output)
+        command.extend([
+            "-force_key_frames", "expr:gte(t,n_forced*2)", "-sc_threshold", "0",
+            "-b:a", "128k", "-ac", "2",
+            *resize_output(output, width, height, bitrate=rate, display_ratio=ratio),
+        ])
+
+    subprocess.run(command, check=True, capture_output=True, timeout=1800)
     archive = directory / "encoding-ladder.zip"
     with ZipFile(archive, "w") as bundle:
-        for width, height, rate in LADDER:
-            output = directory / f"{height}p.mp4"
-            # Fit the picture inside this level before padding to the final size.
-            fit_width = min(width, max(2, 2 * round(height * ratio / 2)))
-            fit_height = min(height, max(2, 2 * round(width / ratio / 2)))
-            resize_video(source, resized, fit_width, fit_height, copy_audio=True)
-            _encode_level(resized, output, width, height, rate)
-            resized.unlink()
+        for output in outputs:
             bundle.write(output, output.name)
             output.unlink()
     return archive

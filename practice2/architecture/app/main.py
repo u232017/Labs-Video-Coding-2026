@@ -207,6 +207,7 @@ def compare_image_codecs(image: UploadFile, target_size_bytes: int = Query(..., 
 def video_resolution(
     resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
     video: UploadFile | None = None,
+    bitrate: int | None = Query(None, ge=1, le=100_000, description="Target video bitrate in kb/s (e.g. 2800). Leave blank for automatic quality."),
     width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
     height: int | None = Query(None, ge=2, le=2160, multiple_of=2, include_in_schema=False),
 ):
@@ -236,7 +237,7 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / filename
-            resize_video(source, converted, width, height, copy_audio=video is None)
+            resize_video(source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:
         raise HTTPException(504, "Video conversion timed out") from error

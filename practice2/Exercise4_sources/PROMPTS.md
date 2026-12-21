@@ -10,7 +10,7 @@ We added **POST /video/encoding-ladder** to the [FastAPI app](../architecture/ap
 
 ### How did we reuse previous exercises?
 
-The [ladder service](../architecture/services/videos/video_ladder.py) uses composition. It calls probe_metadata to read the display aspect ratio and resize_video to resize the original upload for each level. Codec Convert and Encoding Ladder also share the upload and download logic.
+The [ladder service](../architecture/services/videos/video_ladder.py) uses composition. It calls probe_metadata for the display aspect ratio and shares [resize_output](../architecture/services/videos/video_resolution.py) with the single-resolution endpoint. One FFmpeg process scales and encodes all four outputs directly from the upload. Codec Convert and Encoding Ladder also share the upload and download logic.
 
 ### Why these resolutions and bitrates?
 
@@ -22,7 +22,7 @@ The fixed ladder was tested locally. The new [API tests](../architecture/tests/t
 
 ### What are the limitations?
 
-The short synthetic clip verifies the output structure and timing. It does not establish optimal quality for every source. All levels are generated even when the input is smaller. Each encode has a 300-second timeout.
+The short synthetic clip verifies the output structure and timing. It does not establish optimal quality for every source. All levels are generated even when the input is smaller. The entire FFmpeg command has a 30-minute timeout. The ultrafast preset prioritizes encoding speed and may reduce quality at the same bitrate.
 
 
 ## Follow-up | Keep Video Resolution unchanged
@@ -35,7 +35,7 @@ We initially extended resize_video to accept a target bitrate. We restored the o
 
 > Can the ladder call the existing resize_video function without changing it?
 
-Yes. The ladder imports resize_video from video_resolution.py. It copies the audio into each temporary MKV and applies the target bitrate in a second video encode. This preserves the original function at the cost of extra processing time and possible compression loss.
+An earlier version called resize_video, then encoded each intermediate file again to set the bitrate. That approach timed out on a long upload. The final version shares the output settings with video_resolution.py and removes the intermediate files.
 
 ## Follow-up | Fixed ladder
 
@@ -48,3 +48,19 @@ The endpoint accepts one video upload and returns a ZIP containing only 1080p.mp
 > Why would a cartoon like Big Buck Bunny need a different ladder than a football match?
 
 We compared how motion and fine textures affect compression. The [chosen ladder](Chosen%20ladder.md#per-title-encoding) explains how to test whether a title needs different targets.
+
+
+## Follow-up | Avoid the timeout
+
+> Can you set the resolution and bitrate together so each level is encoded only once?
+
+The server logged HTTP 504. We replaced eight sequential encodes with one FFmpeg command that reads the input once and produces four H.264 outputs. The API test checks that one command includes all four filters and target bitrates.
+
+
+## Follow-up | Optional bitrate in Video Resolution
+
+> Can you change Video Resolution to let me choose the bitrate and reuse it in the ladder?
+
+Both endpoints use resize_output for scaling and bitrate control. In POST /video/resolution, set bitrate in kb/s or leave it empty for automatic quality. The ladder retains four fixed targets.
+
+The single-process benchmark before extracting the shared helper returned HTTP 200 in 188.16 seconds for the complete 320 ? 180 Big Buck Bunny clip. FFprobe confirmed 14,315 frames, 596.46 seconds and AAC audio in all four files. The measured video rates were 4974, 2783, 1390 and 697 kb/s from 1080p to 360p. After extracting the helper, both routes returned HTTP 200 with a six-second test upload. A 1280 ? 720 request targeting 2200 kb/s averaged 2323 kb/s. Short clips can differ from their target.

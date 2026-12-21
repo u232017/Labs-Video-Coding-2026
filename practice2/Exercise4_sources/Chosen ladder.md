@@ -2,20 +2,28 @@
 
 Upload one video to **POST /video/encoding-ladder**. The download is a ZIP containing four H.264 MP4 files.
 
-## Ladder and justification
+## Why did we choose four resolutions?
 
-We designed this ladder for 16:9 video at roughly 24–30 fps. The lowest level keeps playback possible on a limited connection. Each step up trades more data for more picture detail.
+We chose **360p, 480p, 720p and 1080p** for 16:9 H.264 video at 24–30 fps. We wanted a small version for limited connections and a Full HD version for larger screens. The two middle levels let viewers keep more detail when their connection cannot sustain 1080p.
 
-| File | Resolution | Target video bitrate | Why choose this level? |
-| --- | --- | ---: | --- |
-| 360p.mp4 | 640 × 360 | 700 kb/s | A small frame keeps the data budget low enough for a phone on a constrained connection. |
-| 480p.mp4 | 854 × 480 | 1,400 kb/s | About 78% more pixels than 360p help small details remain legible. Doubling the bitrate gives those pixels room without requiring 720p bandwidth. |
-| 720p.mp4 | 1280 × 720 | 2,800 kb/s | A useful HD option for laptops. It delivers two thirds of the vertical resolution of 1080p with 56% of its video bitrate. |
-| 1080p.mp4 | 1920 × 1080 | 5,000 kb/s | The highest level preserves full HD detail on larger screens when the source has that detail and the connection can sustain it. |
+Without 480p, a viewer on a 2 Mb/s connection would have to drop from 720p all the way to 360p. Without 720p, a viewer with 4 Mb/s would be limited to 480p. Four levels cover both cases while keeping the number of files manageable. Each extra level would require another encode and more storage.
 
-The targets increase by about 1.8–2× per step. This gives a player a meaningful reduction in traffic each time it drops a level. For example, on a sustained 2 Mb/s connection, 480p plus 128 kb/s of AAC audio targets about 1.53 Mb/s before overhead. The 720p video alone would exceed that connection.
+## Why did we choose these bitrates?
 
-These are starting points for H.264. A high-motion sports clip may need more bits than a static interview. The encoder can vary the rate with scene complexity. We cap the nominal peak at 120% of the target and use a buffer of two seconds of target video data.
+We aimed to roughly double the video bitrate at each step. This gives higher resolutions more data for fine detail and saves about half the video traffic when a player drops one level. We also allowed for 128 kb/s of AAC audio when present.
+
+| Resolution | Video target | With audio | Reason for this target |
+| --- | ---: | ---: | --- |
+| 640 × 360 | 700 kb/s | 828 kb/s | We wanted the lowest level to fit within 1 Mb/s on average. Choosing 700 leaves 172 kb/s after audio for overhead and fluctuations. |
+| 854 × 480 | 1,400 kb/s | 1,528 kb/s | This frame has 78% more pixels than 360p. Doubling the video budget gives the encoder room for that detail while leaving 472 kb/s on a 2 Mb/s connection. |
+| 1280 × 720 | 2,800 kb/s | 2,928 kb/s | Moving to HD more than doubles the pixel count. Doubling the bitrate again keeps the total just below 3 Mb/s, with room for variation on a 4 Mb/s connection. |
+| 1920 × 1080 | 5,000 kb/s | 5,128 kb/s | Full HD has 2.25 times as many pixels as 720p. We gave it 79% more video data and stopped at 5,000 instead of doubling to 5,600. That saves 600 kb/s, or about 270 MB per hour, at the highest level. |
+
+These figures are average targets before network overhead. For example, at 360p the configured video rate limit is 840 kb/s. Adding audio brings that to 968 kb/s, so a connection averaging 1 Mb/s could still struggle during peaks.
+
+## What did we measure?
+
+On the full Big Buck Bunny clip, FFprobe measured **697, 1,390, 2,783 and 4,974 kb/s** from 360p to 1080p. All four averages were within 1% of their targets. This checks how closely the encoder followed our settings. The source was only 320 × 180, so upscaling it cannot show whether 5,000 kb/s preserves enough detail for native Full HD. We would need a higher-resolution source and quality comparisons to establish that.
 
 ## Per-title encoding
 
@@ -25,7 +33,7 @@ During a quiet shot in Big Buck Bunny, the background can stay almost unchanged 
 
 The difference depends on the footage. Fur, leaves and fast action can also make an animated scene demanding. To choose a ladder for each title, we would encode representative scenes at several bitrates per resolution, compare VMAF at a common display size and inspect motion and fine detail. We could then drop levels that use more bandwidth without a visible improvement.
 
-The table gives fixed targets. We have not measured separate ladders for these two titles. The local 320 × 180 BBB sample cannot demonstrate the benefit of native HD detail.
+We used one fixed ladder for this exercise. We have not measured separate ladders for these two titles.
 
 ## Download the four videos
 
