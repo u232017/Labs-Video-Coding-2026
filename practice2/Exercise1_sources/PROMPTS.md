@@ -1,10 +1,10 @@
 # Practice 2 · Exercise 1 · Level up your agent
 
-## My prompt (summary)
+**My prompt**
 
 > Start from our Seminar 2 agent setup, improve it for Practice 2 and use it to complete a real task. Save the setup and the first task log.
 
-## What we improved
+**What we improved**
 
 The [Seminar 2 context](../../seminar2/Exercise1_sources/AI_CONTEXT.md) still points to Practice 1 for several commands. We wrote a [Practice 2 guide](AI_CONTEXT.md) with the current package, video inputs, Docker commands and a reusable task prompt. We put [AGENTS.md](../AGENTS.md) at the root of Practice 2 so the rules also apply when the agent works inside the API folder.
 
@@ -18,7 +18,7 @@ The [Seminar 2 context](../../seminar2/Exercise1_sources/AI_CONTEXT.md) still po
 
 We chose 640×360 to double both dimensions while keeping the original aspect ratio. The agent added a video task prompt to the [agent guide](AI_CONTEXT.md).
 
-**My follow-up (translated)**
+**My follow-up**
 
 > Remove the extra script. Use the existing implementation and save the log in log.md.
 
