@@ -29,10 +29,11 @@ def _display_ratio(source):
     return ratio
 
 
-def build_ladder(source, directory):
+def encode_ladder(source, directory, *, progress=None):
     ratio = _display_ratio(source)
     command = [
         "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+        *(["-progress", str(progress)] if progress is not None else []),
         "-format_whitelist", VIDEO_FORMATS, "-i", str(source),
     ]
     outputs = []
@@ -47,9 +48,17 @@ def build_ladder(source, directory):
         ])
 
     subprocess.run(command, check=True, capture_output=True, timeout=1800)
+    return outputs
+
+
+def archive_ladder(outputs, directory):
     archive = directory / "encoding-ladder.zip"
     with ZipFile(archive, "w") as bundle:
         for output in outputs:
             bundle.write(output, output.name)
             output.unlink()
     return archive
+
+
+def build_ladder(source, directory):
+    return archive_ladder(encode_ladder(source, directory), directory)

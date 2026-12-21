@@ -52,13 +52,14 @@ def _write_properties(encoded, output, codec):
     )
 
 
-def convert_video(source, directory, codec: VideoCodec):
+def convert_video(source, directory, codec: VideoCodec, *, progress=None):
     extension, audio = ("mp4", "aac") if codec == "H.265" else ("webm", "libopus")
     output = directory / f"converted_{codec.lower().replace('.', '')}.{extension}"
     encoded = output.with_name(f"encoded_{output.name}")
     subprocess.run(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+            *(["-progress", str(progress)] if progress is not None else []),
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
             "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",

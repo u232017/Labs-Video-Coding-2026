@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from functools import partial
 from io import BytesIO
 from os import getenv
@@ -5,14 +6,15 @@ from pathlib import Path
 from shutil import copyfileobj
 import subprocess
 from tempfile import TemporaryDirectory
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 from starlette.background import BackgroundTask
@@ -27,7 +29,8 @@ from ..services.videos.video_chroma import change_video_chroma_sampling
 from ..services.videos.video_codec_convert import VideoCodec, convert_video
 from ..services.videos.video_histogram import render_yuv_histogram
 from ..services.videos.video_gop import encode_video_gop, read_video_gop
-from ..services.videos.video_metadata import read_video_metadata
+from ..services.videos.video_hls import build_stream_ladder
+from ..services.videos.video_metadata import probe_metadata, read_video_metadata
 from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.videos.video_motion_estimation import visualize_motion_vectors
 from ..services.videos.video_resolution import resize_video
@@ -47,6 +50,10 @@ VideoResolution = Literal[
     "1280x720", "1920x1080", "2560x1440", "3840x2160",
 ]
 image_processing_slots = BoundedSemaphore(2)
+video_progress = {}
+video_progress_lock = Lock()
+
+app.mount("/ui", StaticFiles(directory=Path(__file__).parent / "frontend", html=True), name="frontend")
 
 
 def reserve_image_processing_slot():
@@ -538,9 +545,13 @@ def video_gop(
     response_class=FileResponse,
     responses={200: {"content": {"video/webm": {}, "video/mp4": {}}}},
 )
-def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description="Target video codec")):
+def video_convert(
+    video: UploadFile,
+    codec: VideoCodec = Query(..., description="Target video codec"),
+    progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
+):
     """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
-    return video_download(video, partial(convert_video, codec=codec))
+    return video_download(video, partial(convert_video, codec=codec), progress_id=progress_id)
 
 
 @app.post(
@@ -560,7 +571,50 @@ def encoding_ladder(video: UploadFile):
     return video_download(video, build_ladder, media_type="application/zip")
 
 
-def video_download(video, convert, media_type=None):
+@contextmanager
+def report_video_progress(progress_id, source):
+    if progress_id is None:
+        yield None
+        return
+
+    report = probe_metadata(source, "-show_entries", "format=duration")
+    try:
+        duration = float(report.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        duration = None
+    progress = source.with_name("progress.txt")
+    with video_progress_lock:
+        if progress_id in video_progress:
+            raise HTTPException(409, "This progress ID is already in use")
+        video_progress[progress_id] = (progress, duration)
+    try:
+        yield progress
+    finally:
+        with video_progress_lock:
+            video_progress.pop(progress_id, None)
+
+
+@app.get("/video/progress/{progress_id}", include_in_schema=False)
+def get_video_progress(progress_id: UUID):
+    with video_progress_lock:
+        job = video_progress.get(progress_id)
+    if job is None:
+        raise HTTPException(404, "No active video conversion")
+
+    progress, duration = job
+    try:
+        lines = progress.read_text(encoding="ascii").splitlines()
+    except FileNotFoundError:
+        lines = []
+    values = dict(line.split("=", 1) for line in lines if "=" in line)
+    elapsed = values.get("out_time_us", "")
+    percent = None
+    if duration and duration > 0 and elapsed.lstrip("-").isdigit():
+        percent = min(100, max(0, round(int(elapsed) / 1_000_000 / duration * 100)))
+    return {"percent": percent, "finalizing": values.get("progress") == "end"}
+
+
+def video_download(video, convert, media_type=None, progress_id=None):
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
@@ -570,7 +624,8 @@ def video_download(video, convert, media_type=None):
         source = Path(directory.name) / "input"
         with source.open("wb") as file:
             copyfileobj(video.file, file)
-        output = convert(source, source.parent)
+        with report_video_progress(progress_id, source) as progress:
+            output = convert(source, source.parent, progress=progress) if progress else convert(source, source.parent)
         download = FileResponse(
             output, filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
             background=BackgroundTask(directory.cleanup),
@@ -585,6 +640,65 @@ def video_download(video, convert, media_type=None):
     finally:
         if download is None:
             directory.cleanup()
+
+
+def stream_output_dir():
+    return Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR))).resolve() / "hls6"
+
+
+@app.post(
+    "/video/encoding-ladder/stream",
+    tags=["Video"],
+    summary="Practice 2 · Exercise 6 · Encode and stream an adaptive ladder",
+    dependencies=[Depends(reserve_image_processing_slot)],
+)
+def encoding_ladder_stream(
+    video: UploadFile, progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
+):
+    """Build the existing encoding ladder, package it as HLS, and return playback and download URLs."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+    stream_id = uuid4().hex
+    root = stream_output_dir()
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=root) as temporary:
+            source = Path(temporary) / "input"
+            with source.open("wb") as file:
+                copyfileobj(video.file, file)
+            output = Path(temporary) / "stream"
+            output.mkdir()
+            with report_video_progress(progress_id, source) as progress:
+                build_stream_ladder(source, output, progress=progress)
+            output.rename(root / stream_id)
+    except (subprocess.CalledProcessError, ValueError) as error:
+        raise HTTPException(422, "Could not create an HLS ladder from the uploaded video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video encoding or HLS packaging timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Could not save the HLS ladder") from error
+
+    return {
+        "playlist_url": f"/streams/{stream_id}/master.m3u8",
+        "download_url": f"/streams/{stream_id}/encoding-ladder.zip",
+    }
+
+
+@app.get("/streams/{stream_id}/{asset:path}", include_in_schema=False)
+def get_stream_asset(stream_id: UUID, asset: str):
+    directory = (stream_output_dir() / stream_id.hex).resolve()
+    target = (directory / asset).resolve()
+    media_types = {
+        ".m3u8": "application/vnd.apple.mpegurl",
+        ".ts": "video/mp2t",
+        ".zip": "application/zip",
+    }
+    if not target.is_relative_to(directory) or target.suffix not in media_types or not target.is_file():
+        raise HTTPException(404, "Stream asset not found")
+    return FileResponse(
+        target, media_type=media_types[target.suffix],
+        filename=target.name if target.suffix == ".zip" else None,
+    )
 
 
 @app.post(

@@ -1,9 +1,11 @@
 import json
 from io import BytesIO
 from random import Random
+import re
 import subprocess
 from threading import BoundedSemaphore
 from unittest.mock import patch
+from uuid import uuid4
 from zipfile import ZipFile
 
 import cv2
@@ -68,6 +70,80 @@ def test_documentation_pages(client, route):
     response = client.get(route)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
+
+
+def test_frontend_is_served_with_its_assets(client):
+    page = client.get("/ui/")
+    assert page.status_code == 200 and "Choose a workspace" in page.text
+    for category in ("color", "images", "jpeg", "video"):
+        assert f"tools.html?category={category}" in page.text
+    assert "practice2.html" in page.text
+    workbench = client.get("/ui/practice2.html")
+    assert workbench.status_code == 200 and "Video workbench" in workbench.text
+    assert client.get("/ui/tools.html?category=video").status_code == 200
+    for asset in ("styles.css", "common.js", "app.js", "tools.js", "vendor/hls.min.js"):
+        assert client.get("/ui/" + asset).status_code == 200
+
+
+def test_frontend_covers_the_api_post_routes(client):
+    schema = client.get("/openapi.json").json()["paths"]
+    previous_tools = client.get("/ui/tools.js").text
+    workbench = client.get("/ui/app.js").text
+    paths = {
+        path for path, methods in schema.items()
+        if "post" in methods and "AI Check" not in methods["post"].get("tags", [])
+    }
+    previous_paths = set(re.findall(r'path: "(/[^"]+)"', previous_tools))
+    practice_paths = {"/video/codec-convert", "/video/encoding-ladder", "/video/encoding-ladder/stream"}
+    assert previous_paths == paths - practice_paths
+    for path in practice_paths:
+        assert path in workbench
+
+
+def test_video_progress_reports_ffmpeg_time(client, video_upload, tmp_path):
+    source = tmp_path / "input.mp4"
+    source.write_bytes(video_upload["video"][1])
+    progress_id = uuid4()
+    url = f"/video/progress/{progress_id}"
+    with main.report_video_progress(progress_id, source) as report:
+        assert client.get(url).json() == {"percent": None, "finalizing": False}
+        report.write_text("out_time_us=10500000\nprogress=continue\n", encoding="ascii")
+        assert client.get(url).json() == {"percent": 50, "finalizing": False}
+        report.write_text("out_time_us=21000000\nprogress=end\n", encoding="ascii")
+        assert client.get(url).json() == {"percent": 100, "finalizing": True}
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("with_audio", [False, True])
+def test_stream_ladder_serves_hls_and_mp4_bundle(client, tmp_path, monkeypatch, with_audio):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path / "outputs"))
+    source = tmp_path / "clip.mp4"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=2"]
+    if with_audio:
+        command.extend(["-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac"])
+    subprocess.run([*command, "-c:v", "libx264", str(source)], check=True, timeout=30)
+    response = client.post(
+        "/video/encoding-ladder/stream", files={"video": (source.name, source.read_bytes())},
+        headers={"X-Progress-Id": str(uuid4())},
+    )
+    assert response.status_code == 200, response.text
+    urls = response.json()
+    playlist = client.get(urls["playlist_url"])
+    assert playlist.status_code == 200
+    assert playlist.headers["content-type"] == "application/vnd.apple.mpegurl"
+    base = urls["playlist_url"].rsplit("/", 1)[0]
+    for rendition in ("360p", "480p", "720p", "1080p"):
+        assert f"{rendition}/index.m3u8" in playlist.text
+        media = client.get(f"{base}/{rendition}/index.m3u8")
+        assert media.status_code == 200 and "#EXT-X-ENDLIST" in media.text
+        segment = next(line for line in media.text.splitlines() if line.endswith(".ts"))
+        result = client.get(f"{base}/{rendition}/{segment}")
+        assert result.status_code == 200 and result.content[0] == 0x47
+    download = client.get(urls["download_url"])
+    assert download.status_code == 200
+    with ZipFile(BytesIO(download.content)) as bundle:
+        assert set(bundle.namelist()) == {"360p.mp4", "480p.mp4", "720p.mp4", "1080p.mp4"}
+    assert client.get(f"{base}/missing.ts").status_code == 404
 
 
 # Color
