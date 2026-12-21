@@ -90,6 +90,7 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 | `/video/motion-vectors` | API | MP4 with a block grid and optical-flow arrows |
 | `/video/yuv-histogram` | API | MP4 with Y, U and V histograms for each frame |
 | `/video/gop` | API | Frame types in presentation order and encoded sizes in bytes |
+| `/video/codec-convert` | API | [Exercise 2](practice2/Exercise2_sources/PROMPTS.md) · Choose VP8, VP9 or AV1 for WebM, or H.265 for MP4 |
 | `/ai-check/video/metadata/gemini`, `/ai-check/video/metadata/claude` | Worker | Two alternative FFprobe reports from Seminar 2 |
 
 ### Run Practice 2
@@ -160,6 +161,7 @@ curl.exe -fsS -F "video=@$video" "$apiUrl/video/tracks"
 curl.exe -fsS -F "video=@$video" --output resized.mp4 "$apiUrl/video/resolution?resolution=640x360"
 curl.exe -fsS -F "video=@$video" --output original.json "$apiUrl/video/gop"
 curl.exe -fsS -F "video=@$video" --output encoded.json "$apiUrl/video/gop?g=48&bf=2"
+curl.exe -fsS -F "video=@$video" --output converted.webm "$apiUrl/video/codec-convert?codec=VP9"
 ```
 
 Compare `sequence` and `frames` in the two JSON files. The first request inspects the original video. The second re-encodes it with H.264, a maximum GOP length of 48 frames and up to two consecutive B-frames.

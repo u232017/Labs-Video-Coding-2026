@@ -1,8 +1,11 @@
+import json
 from io import BytesIO
 from random import Random
 import subprocess
 from threading import BoundedSemaphore
 
+import cv2
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -10,7 +13,10 @@ from PIL import Image
 from practice2.architecture.app import main
 from practice2.architecture.app.main import app
 from practice2.architecture.services.videos import video_metadata_ai
+from practice2.architecture.tests.test_optical_flow import make_textured_frame
 
+
+# Shared API fixtures
 
 @pytest.fixture
 def client(monkeypatch):
@@ -26,6 +32,22 @@ def image_upload():
     pixels.save(source, format="PNG")
     return {"image": ("source.png", source.getvalue(), "image/png")}
 
+
+@pytest.fixture(scope="module")
+def video_upload(tmp_path_factory):
+    clip = tmp_path_factory.mktemp("video") / "clip.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=21",
+            "-f", "lavfi", "-i", "sine=d=21", "-c:v", "libx264", "-c:a", "aac",
+            str(clip),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    return {"video": ("clip.mp4", clip.read_bytes(), "video/mp4")}
+
+
+# Health and documentation
 
 def test_home_redirects_to_docs(client):
     response = client.get("/", follow_redirects=False)
@@ -46,17 +68,15 @@ def test_documentation_pages(client, route):
     assert response.headers["content-type"].startswith("text/html")
 
 
-def test_openapi_lists_codec_comparison(client):
-    response = client.get("/openapi.json")
-    assert response.status_code == 200
-    assert "post" in response.json()["paths"]["/image/compare-codecs"]
-
+# Color
 
 def test_rgb_to_yuv(client):
     response = client.post("/color/rgb-to-yuv", json={"r": 255, "g": 0, "b": 0})
     assert response.status_code == 200
     assert response.json() == pytest.approx({"y": 76.245, "u": -37.51815, "v": 156.825})
 
+
+# Images
 
 @pytest.mark.parametrize("route", ["/image/resize", "/images/resize"])
 def test_resize_returns_jpeg_from_ffmpeg(client, image_upload, route):
@@ -89,6 +109,31 @@ def test_chroma_returns_requested_sampling(client, image_upload, sampling, ratio
             assert luma[2] == ratio[1] * component[2]
 
 
+def test_openapi_lists_codec_comparison(client):
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    assert "post" in response.json()["paths"]["/image/compare-codecs"]
+
+
+@pytest.mark.parametrize(("target", "target_met"), [(4000, True), (1, False)])
+def test_compare_codecs_returns_quality_and_actual_sizes(client, image_upload, target, target_met):
+    response = client.post(
+        "/image/compare-codecs", params={"target_size_bytes": target}, files=image_upload,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["target_size_bytes"] == target
+    for codec in ("jpeg", "jpeg2000"):
+        metrics = result[codec]
+        assert metrics["size_bytes"] > 0
+        assert (metrics["size_bytes"] <= target) is target_met
+        assert metrics["target_met"] is target_met
+        assert metrics["psnr_db"] is None or metrics["psnr_db"] > 0
+        assert -1 <= metrics["ssim"] <= 1
+
+
+# JPEG
+
 def test_mini_jpeg_returns_size_and_psnr(client, image_upload):
     response = client.post("/jpeg/encode", params={"quality": 50}, files=image_upload)
     assert response.status_code == 200
@@ -96,6 +141,14 @@ def test_mini_jpeg_returns_size_and_psnr(client, image_upload):
     assert result["size_bytes"] > 0
     assert result["psnr_db"] > 0
 
+
+def test_invalid_image_is_rejected(client):
+    response = client.post("/jpeg/encode", files={"image": ("bad.png", b"invalid")})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Expected a readable PNG or JPEG"
+
+
+# Shared image and JPEG validation
 
 def test_image_file_size_limit(client, image_upload, monkeypatch):
     size = len(image_upload["image"][1])
@@ -121,23 +174,6 @@ def test_image_processing_capacity(client, image_upload, monkeypatch):
     assert client.post("/jpeg/encode", files=image_upload).status_code == 200
 
 
-@pytest.mark.parametrize(("target", "target_met"), [(4000, True), (1, False)])
-def test_compare_codecs_returns_quality_and_actual_sizes(client, image_upload, target, target_met):
-    response = client.post(
-        "/image/compare-codecs", params={"target_size_bytes": target}, files=image_upload,
-    )
-    assert response.status_code == 200
-    result = response.json()
-    assert result["target_size_bytes"] == target
-    for codec in ("jpeg", "jpeg2000"):
-        metrics = result[codec]
-        assert metrics["size_bytes"] > 0
-        assert (metrics["size_bytes"] <= target) is target_met
-        assert metrics["target_met"] is target_met
-        assert metrics["psnr_db"] is None or metrics["psnr_db"] > 0
-        assert -1 <= metrics["ssim"] <= 1
-
-
 @pytest.mark.parametrize(("route", "params"), [
     ("/image/resize", {"factor": 3}),
     ("/image/chroma", {"sampling": "4:1:1"}),
@@ -148,25 +184,7 @@ def test_image_endpoints_reject_invalid_parameters(client, image_upload, route, 
     assert client.post(route, params=params, files=image_upload).status_code == 422
 
 
-def test_invalid_image_is_rejected(client):
-    response = client.post("/jpeg/encode", files={"image": ("bad.png", b"invalid")})
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Expected a readable PNG or JPEG"
-
-
-@pytest.fixture(scope="module")
-def video_upload(tmp_path_factory):
-    clip = tmp_path_factory.mktemp("video") / "clip.mp4"
-    subprocess.run(
-        [
-            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=21",
-            "-f", "lavfi", "-i", "sine=d=21", "-c:v", "libx264", "-c:a", "aac",
-            str(clip),
-        ],
-        check=True, capture_output=True, timeout=30,
-    )
-    return {"video": ("clip.mp4", clip.read_bytes(), "video/mp4")}
-
+# Video
 
 @pytest.mark.parametrize(("route", "params", "media_type"), [
     ("resolution", {"resolution": "160x90"}, "video/mp4"),
@@ -182,6 +200,135 @@ def test_video_routes_use_services(client, video_upload, tmp_path, monkeypatch, 
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
 
+
+# Video: motion vectors
+
+@pytest.mark.parametrize(
+    "scale, shift, contrast, has_arrows",
+    [(1.02, 0, 1, True), (0.98, 0, 1, True), (1.0, -0.5, 0.4, True), (1.0, 0, 1, False)],
+    ids=["zoom-in", "zoom-out", "slow-low-contrast-pan", "stationary"],
+)
+def test_motion_arrows_are_rendered_in_the_download(client, tmp_path, scale, shift, contrast, has_arrows):
+    textured_frame = (make_textured_frame() * contrast).astype(np.uint8)
+    height, width = textured_frame.shape
+    center = (width / 2, height / 2)
+    frames = []
+    for index in range(10):
+        transform = cv2.getRotationMatrix2D(center, 0, scale ** index)
+        transform[0, 2] += shift * index
+        frames.append(cv2.warpAffine(textured_frame, transform, (width, height), borderMode=cv2.BORDER_REFLECT))
+    source = tmp_path / "zoom.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "gray",
+            "-s", f"{width}x{height}", "-r", "20", "-i", "-",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "1", str(source),
+        ],
+        input=b"".join(frame.tobytes() for frame in frames), check=True,
+    )
+    with source.open("rb") as upload:
+        response = client.post("/video/motion-vectors", files={"video": (source.name, upload)})
+    assert response.status_code == 200, response.text
+    output = tmp_path / "annotated.mp4"
+    output.write_bytes(response.content)
+    pixels = subprocess.check_output(
+        [
+            "ffmpeg", "-v", "error", "-ss", "0.3", "-i", str(output),
+            "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+        ],
+    )
+    red, green, blue = np.frombuffer(pixels, dtype=np.uint8).reshape(height, width, 3).transpose(2, 0, 1)
+    yellow_pixels = np.count_nonzero((red > 170) & (green > 170) & (blue < 90))
+    if has_arrows:
+        assert yellow_pixels > 100
+        if shift:
+            assert int(min(red[88, 88], green[88, 88])) - int(blue[88, 88]) > 70
+    else:
+        assert yellow_pixels == 0
+
+
+def test_motion_endpoint_returns_504_when_analysis_times_out(client, monkeypatch):
+    def time_out(source, output):
+        raise subprocess.TimeoutExpired("ffmpeg", 300)
+
+    monkeypatch.setattr("practice2.architecture.app.main.visualize_motion_vectors", time_out)
+    response = client.post("/video/motion-vectors", files={"video": ("input.mp4", b"video")})
+
+    assert response.status_code == 504
+
+
+def test_motion_endpoint_rejects_non_h264_upload(client, tmp_path):
+    source = tmp_path / "mpeg4.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x48",
+            "-frames:v", "1", "-c:v", "mpeg4", str(source),
+        ],
+        check=True,
+    )
+    with source.open("rb") as upload:
+        response = client.post("/video/motion-vectors", files={"video": (source.name, upload)})
+
+    assert response.status_code == 422
+
+
+def test_motion_endpoint_enforces_upload_limit(client, monkeypatch):
+    monkeypatch.setattr("practice2.architecture.app.main.MAX_VIDEO_UPLOAD_BYTES", 1)
+    response = client.post("/video/motion-vectors", files={"video": ("input.mp4", b"video")})
+
+    assert response.status_code == 413
+
+
+# Video: GOP inspection and codec conversion
+
+def test_video_gop(client, video_upload):
+    response = client.post("/video/gop", files=video_upload)
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["frames"]) == 105  # 21 seconds at 5 fps
+    assert data["sequence"] == "".join(frame["type"] for frame in data["frames"])
+    assert all(frame["size_bytes"] > 0 for frame in data["frames"])
+
+
+@pytest.mark.parametrize(("codec", "video_codec", "audio_codec", "ext"), [
+    ("VP8", "vp8", "opus", "webm"),
+    ("VP9", "vp9", "opus", "webm"),
+    ("H.265", "hevc", "aac", "mp4"),
+    ("AV1", "av1", "opus", "webm"),
+])
+def test_convert_video(client, video_upload, tmp_path, codec, video_codec, audio_codec, ext):
+    response = client.post("/video/codec-convert", params={"codec": codec}, files=video_upload)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == f"video/{ext}"
+    assert f".{ext}" in response.headers["content-disposition"]
+    output = tmp_path / f"converted.{ext}"
+    output.write_bytes(response.content)
+    report = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(output),
+    ]))
+    streams = report["streams"]
+    tags = {k.lower(): v for k, v in report["format"]["tags"].items()}
+    comment = tags["comment"]
+    assert f"{codec} | 128x72 | 5 fps" in comment
+    assert f"Audio: {audio_codec.upper()}" in comment
+    assert "Duration: 21." in comment
+    bitrate = int(streams[0]["tags"]["BPS"] if ext == "webm" else streams[0]["bit_rate"])
+    assert bitrate > 0 and f"Video: {bitrate} bps" in comment
+    assert [s["codec_name"] for s in streams] == [video_codec, audio_codec]
+    assert (streams[0]["width"], streams[0]["height"]) == (128, 72)
+
+
+def test_conversion_options_and_validation(client, video_upload):
+    route = "/video/codec-convert"
+    param = client.get("/openapi.json").json()["paths"][route]["post"]["parameters"][0]
+    assert param["name"] == "codec" and param["required"]
+    assert param["schema"]["enum"] == ["VP8", "VP9", "H.265", "AV1"]
+    assert client.post(route, files=video_upload).status_code == 422
+    assert client.post(route, params={"codec": "bad"}, files=video_upload).status_code == 422
+    assert client.post(route, params={"codec": "VP8"}, files={"video": b"invalid"}).status_code == 422
+
+
+# AI Check
 
 @pytest.mark.parametrize(("model", "label"), [
     ("gemini", "Gemini 4 Neon"),

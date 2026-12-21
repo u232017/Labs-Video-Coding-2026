@@ -24,6 +24,7 @@ from ..services.images.image_resize import image_resize
 from ..services.compression.mini_jpeg import encode_jpeg
 from ..services.videos.video_audio_tracks import package_audio_tracks
 from ..services.videos.video_chroma import change_video_chroma_sampling
+from ..services.videos.video_codec_convert import VideoCodec, convert_video
 from ..services.videos.video_histogram import render_yuv_histogram
 from ..services.videos.video_gop import encode_video_gop, read_video_gop
 from ..services.videos.video_metadata import read_video_metadata
@@ -525,6 +526,42 @@ def video_gop(
         raise HTTPException(504, "Video encoding or frame lookup timed out") from error
     except OSError as error:
         raise HTTPException(500, "Could not read video frames") from error
+
+
+@app.post(
+    "/video/codec-convert",
+    tags=["Video"],
+    summary="Practice 2 · Exercise 2 · Codec Convert",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/webm": {}, "video/mp4": {}}}},
+)
+def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description="Target video codec")):
+    """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
+    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+    directory = TemporaryDirectory()
+    download = None
+    try:
+        source = Path(directory.name) / "input"
+        with source.open("wb") as file:
+            copyfileobj(video.file, file)
+        output = convert_video(source, source.parent, codec)
+        download = FileResponse(
+            output, filename=output.name, media_type=f"video/{output.suffix[1:]}",
+            background=BackgroundTask(directory.cleanup),
+        )
+        return download
+    except subprocess.CalledProcessError as error:
+        raise HTTPException(422, "Could not convert the uploaded video") from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, "Video conversion timed out") from error
+    except OSError as error:
+        raise HTTPException(500, "Video conversion unavailable") from error
+    finally:
+        if download is None:
+            directory.cleanup()
 
 
 @app.post(

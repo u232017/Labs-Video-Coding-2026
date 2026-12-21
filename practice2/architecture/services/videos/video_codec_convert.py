@@ -1,0 +1,74 @@
+import subprocess
+from fractions import Fraction
+from tempfile import TemporaryFile
+from typing import Literal
+
+from .video_formats import VIDEO_FORMATS
+from .video_metadata import probe_metadata
+
+
+VideoCodec = Literal["VP8", "VP9", "H.265", "AV1"]
+ENCODERS = {
+    "VP8": ["libvpx", "-deadline", "good", "-cpu-used", "5", "-b:v", "2M"],
+    "VP9": ["libvpx-vp9", "-cpu-used", "5", "-crf", "32", "-b:v", "0"],
+    "H.265": ["libx265", "-preset", "fast", "-crf", "26", "-tag:v", "hvc1"],
+    "AV1": ["libaom-av1", "-cpu-used", "8", "-crf", "32", "-b:v", "0"],
+}
+
+
+def _video_bitrate(path, stream, duration):
+    if stream.get("bit_rate"):
+        return int(stream["bit_rate"])
+    # WebM usually omits bit_rate. Count only video payload, excluding audio and container overhead.
+    with TemporaryFile() as packets:
+        subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "packet=size", "-of", "default=nw=1:nk=1", str(path)],
+            stdout=packets, stderr=subprocess.PIPE, check=True, timeout=60,
+        )
+        packets.seek(0)
+        total = sum(int(line) for line in packets if line.strip().isdigit())
+    return round(total * 8 / duration)
+
+
+def _write_properties(encoded, output, codec):
+    info = probe_metadata(encoded, "-show_streams", "-show_format")
+    video = info["streams"][0]
+    audio = next((s["codec_name"] for s in info["streams"] if s["codec_type"] == "audio"), "none")
+    duration = float(video.get("duration") or info["format"]["duration"])
+    rate = video["avg_frame_rate"]
+    fps = float(Fraction(rate if rate != "0/0" else video["r_frame_rate"]))
+    bitrate = _video_bitrate(encoded, video, duration)
+    summary = (
+        f"{codec} | {video['width']}x{video['height']} | {fps:g} fps | "
+        f"Video: {bitrate} bps | Duration: {duration:.3f} s | Audio: {audio.upper()}"
+    )
+    options = (["-movflags", "+faststart", "-tag:v", "hvc1"] if output.suffix == ".mp4"
+               else ["-metadata:s:v:0", f"BPS={bitrate}"])
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(encoded), "-map", "0",
+         "-c", "copy", "-metadata", f"comment={summary}", *options, str(output)],
+        check=True, capture_output=True, timeout=60,
+    )
+
+
+def convert_video(source, directory, codec: VideoCodec):
+    extension, audio = ("mp4", "aac") if codec == "H.265" else ("webm", "libopus")
+    output = directory / f"converted_{codec.lower().replace('.', '')}.{extension}"
+    encoded = output.with_name(f"encoded_{output.name}")
+    subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
+            "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
+            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
+            "-c:v", *ENCODERS[codec], "-threads:v", "4",
+            "-c:a", audio, "-ac", "2", "-b:a", "128k", str(encoded),
+        ],
+        check=True, capture_output=True, timeout=300,
+    )
+    try:
+        _write_properties(encoded, output, codec)
+    finally:
+        encoded.unlink(missing_ok=True)
+    return output
