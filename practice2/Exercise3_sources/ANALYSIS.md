@@ -15,4 +15,4 @@ All four encoders targeted 200 kb/s. FFmpeg libvmaf scored 480 frames per encode
 
 ## When is AV1 worth it?
 
-As we can see, it is the one that has the highest quality, but it is also the one that takes the most time. So I think it is worth it when you need more quality and it is not necessary to have the information as early as possible, for example, films, Netflix or YouTube videos. In contrast, for live streams or video calls, the most important thing is time and not quality, so I think it is not worth it for that.
+As we can see, it is the one that has the highest quality, but it is also the one that takes the most time. So we think it is worth it when you need more quality and it is not necessary to have the information as early as possible, for example, films, Netflix or YouTube videos. In contrast, for live streams or video calls, the most important thing is time and not quality, so we think it is not worth it for that.
