@@ -27,11 +27,11 @@ cd Labs-Video-Coding-2026
 
 ## Practice 2
 
-The [FastAPI application](practice2/structure/app/main.py) combines the image tools from Practice 1 with the video tools from Seminar 2. Use [Swagger UI](http://127.0.0.1:8000/docs) to upload files, inspect encoded frames or download processed media.
+The [FastAPI application](practice2/architecture/app/main.py) combines the image tools from Practice 1 with the video tools from Seminar 2. Use [Swagger UI](http://127.0.0.1:8000/docs) to upload files, inspect encoded frames or download processed media.
 
 ### Architecture
 
-[Docker Compose](practice2/structure/compose.yaml) starts two containers from the same Python entry point, `practice2.structure.app.main:app`. Both images include FFmpeg and FFprobe. Only `api` publishes a port on the host. It waits for the internal worker's health check before starting.
+[Docker Compose](practice2/architecture/compose.yaml) starts two containers from the same Python entry point, `practice2.architecture.app.main:app`. Both images include FFmpeg and FFprobe. Only `api` publishes a port on the host. It waits for the internal worker's health check before starting.
 
 ```mermaid
 flowchart TB
@@ -61,16 +61,16 @@ flowchart TB
     Local -->|"Resized MP4"| Output["video_outputs"]
 ```
 
-The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG and forwards video uploads for chroma and metadata processing. The worker has no `FFMPEG_URL`, so it runs the corresponding [service modules](practice2/structure/services/) locally. A standalone API without this variable also runs these operations locally.
+The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG and forwards video uploads for chroma and metadata processing. The worker has no `FFMPEG_URL`, so it runs the corresponding [service modules](practice2/architecture/services/) locally. A standalone API without this variable also runs these operations locally.
 
 ### Service folders
 
 | Folder | Responsibilities |
 | --- | --- |
-| [images](practice2/structure/services/images/) | Resize, chroma sampling and JPEG vs JPEG 2000 comparison |
-| [videos](practice2/structure/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma and resolution |
-| [color](practice2/structure/services/color/) | RGB and YUV conversion |
-| [compression](practice2/structure/services/compression/) | Mini-JPEG, DCT, wavelets, zigzag ordering and run-length coding |
+| [images](practice2/architecture/services/images/) | Resize, chroma sampling and JPEG vs JPEG 2000 comparison |
+| [videos](practice2/architecture/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma and resolution |
+| [color](practice2/architecture/services/color/) | RGB and YUV conversion |
+| [compression](practice2/architecture/services/compression/) | Mini-JPEG, DCT, wavelets, zigzag ordering and run-length coding |
 
 ### Endpoints
 
@@ -97,7 +97,7 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 Start Docker Desktop and run these commands in PowerShell from the repository root. Check that port 8000 is free first. If you previously launched this lab as `s1_refactor`, stop that project before starting `practice2`. Changing the default name leaves existing containers running.
 
 ```powershell
-$compose = 'practice2/structure/compose.yaml'
+$compose = 'practice2/architecture/compose.yaml'
 docker compose -f $compose up --build -d --wait
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
@@ -109,9 +109,9 @@ Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `pract
 Install Python 3.12 and make sure `ffmpeg` and `ffprobe` are on your PATH. Stop the Docker API first if it occupies port 8000.
 
 ```powershell
-python -m pip install -r practice2/structure/requirements.txt
+python -m pip install -r practice2/architecture/requirements.txt
 Remove-Item Env:FFMPEG_URL -ErrorAction SilentlyContinue
-python -m uvicorn practice2.structure.app.main:app
+python -m uvicorn practice2.architecture.app.main:app
 ```
 
 ### Image and color examples
@@ -169,11 +169,11 @@ Compare `sequence` and `frames` in the two JSON files. The first request inspect
 Run the full test suite in a temporary container from the repository root.
 
 ```powershell
-docker compose -f practice2/structure/compose.yaml run --build --rm --no-deps api python -m pytest -q
+docker compose -f practice2/architecture/compose.yaml run --build --rm --no-deps api python -m pytest -q
 ```
 
 Stop Practice 2 when you finish.
 
 ```powershell
-docker compose -f practice2/structure/compose.yaml down
+docker compose -f practice2/architecture/compose.yaml down
 ```
