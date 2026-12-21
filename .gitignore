@@ -1,0 +1,39 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Test runners and generated reports
+.pytest_cache/
+.hypothesis/
+.tox/
+.nox/
+pytestdebug.log
+pytest-report.xml
+junit.xml
+
+# pytest-cov and coverage.py
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+coverage.json
+coverage.lcov
+
+# Local analysis caches
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.pyre/
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+
+# Video inputs and outputs
+/practice2/bbb_mp4
+/practice2/video_outputs/
+/seminar2/bbb_mp4
+/seminar2/video_outputs/
