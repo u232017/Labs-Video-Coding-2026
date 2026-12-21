@@ -1,6 +1,6 @@
 import numpy as np
 
-from .colorTranslator import ColorTranslator
+from ..color.colorTranslator import ColorTranslator
 from .dct import DCTEncoder
 from .run_length import Runlenght_decode, Runlenght_encode
 

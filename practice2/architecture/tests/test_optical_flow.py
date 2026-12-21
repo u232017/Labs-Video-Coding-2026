@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from practice2.structure.app.main import app
-from practice2.structure.services.optical_flow import (
+from practice2.architecture.app.main import app
+from practice2.architecture.services.videos.optical_flow import (
     GRID_LINE,
     LOCAL_ARROW,
     SCENE_ARROW,
@@ -17,7 +17,7 @@ from practice2.structure.services.optical_flow import (
     render_motion_overlay,
     track_features,
 )
-from practice2.structure.services.video_motion_estimation import write_optical_flow
+from practice2.architecture.services.videos.video_motion_estimation import write_optical_flow
 
 
 @pytest.fixture
@@ -128,7 +128,7 @@ def test_motion_endpoint_returns_504_when_analysis_times_out(monkeypatch):
     def time_out(source, output):
         raise subprocess.TimeoutExpired("ffmpeg", 300)
 
-    monkeypatch.setattr("practice2.structure.app.main.visualize_motion_vectors", time_out)
+    monkeypatch.setattr("practice2.architecture.app.main.visualize_motion_vectors", time_out)
     with TestClient(app) as client:
         response = client.post("/video/motion-vectors", files={"video": ("input.mp4", b"video")})
 
@@ -177,7 +177,7 @@ def test_analysis_produces_only_the_grid_if_no_frame_is_sampled(tmp_path, grid):
 
 
 def test_motion_endpoint_enforces_upload_limit(monkeypatch):
-    monkeypatch.setattr("practice2.structure.app.main.MAX_VIDEO_UPLOAD_BYTES", 1)
+    monkeypatch.setattr("practice2.architecture.app.main.MAX_VIDEO_UPLOAD_BYTES", 1)
     with TestClient(app) as client:
         response = client.post("/video/motion-vectors", files={"video": ("input.mp4", b"video")})
 

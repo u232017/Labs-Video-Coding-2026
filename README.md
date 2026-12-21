@@ -4,11 +4,13 @@ Labs repository for the **Video Coding** subject from the 2026-27 course.
 
 ## Content
 
-We'll update this repository with every exercise, implementation and result obtained throughout the video coding labs.
+- [Seminar 1](seminar1/) and [Practice 1](practice1/) cover image processing and compression.
+- [Seminar 2](seminar2/README.md) introduces video processing and analysis with FFmpeg and FFprobe.
+- [Practice 2](#practice-2) builds on the Seminar 2 API and includes our agent setup and task logs.
 
 ## Usage
 
-Clone the repository and access the laboratory that you want to execute:
+Clone the repository and run the commands below from its root.
 
 ```bash
 git clone https://github.com/u232017/Labs-Video-Coding-2026.git
@@ -23,76 +25,96 @@ cd Labs-Video-Coding-2026
 
 **u232017**, **u198612**
 
-## Practice 1 - Exercise 8
+## Practice 2
 
-This FastAPI service converts RGB to YUV, resizes images, changes chroma subsampling, estimates mini-JPEG size and reconstruction quality, and compares JPEG with JPEG 2000 against a shared byte budget.
+The [FastAPI application](practice2/architecture/app/main.py) combines the image tools from Practice 1 with the video tools from Seminar 2. Use [Swagger UI](http://127.0.0.1:8000/docs) to upload files, inspect encoded frames or download processed media.
 
 ### Architecture
 
-Both containers run `app/main.py`. The public API validates PNG and JPEG uploads with Pillow and processes RGB-to-YUV and mini-JPEG in Python. It forwards resize, chroma, and codec comparison over HTTP to the internal worker using `FFMPEG_URL`. The worker invokes FFmpeg through the modules in `services/`. With `FFMPEG_URL` unset, the API uses FFmpeg from the local PATH.
+[Docker Compose](practice2/architecture/compose.yaml) starts two containers from the same Python entry point, `practice2.architecture.app.main:app`. Both images include FFmpeg and FFprobe. Only `api` publishes a port on the host. It waits for the internal worker's health check before starting.
 
 ```mermaid
-flowchart LR
-    Client["Client or Swagger UI"]
-
-    subgraph API["api container · FastAPI"]
-        Routes["app/main.py"]
-        Upload["Pillow · validate PNG/JPEG and convert to RGB"]
-        Color["colorTranslator.py<br/>RGB → YUV"]
-        Mini["mini_jpeg.py<br/>Grayscale 8×8 block processing"]
-        DCT["dct.py + zigzag.py<br/>DCT, quantization and zigzag ordering"]
-        RLE["run_length.py<br/>Run-length encoding and decoding"]
-        Forward["httpx · forward validated image as PNG"]
-
-        Routes -->|"POST /color/rgb-to-yuv"| Color
-        Routes -->|"Image upload routes"| Upload
-        Upload -->|"/jpeg/encode"| Mini
-        Upload -->|"/image/resize, /image/chroma, /image/compare-codecs"| Forward
-        Mini -->|"Extract Y channel"| Color
-        Mini --> DCT
-        Mini --> RLE
+flowchart TB
+    Client["Swagger UI or curl"]
+    subgraph API["api · 127.0.0.1:8000"]
+        Routes["FastAPI · app/main.py"]
+        Python["RGB to YUV and mini-JPEG"]
+        Local["Resolution, audio tracks, track inspection and GOP"]
+        Visual["Motion vectors and YUV histograms"]
+        Forward["HTTP client · httpx"]
+        Routes --> Python
+        Routes --> Local
+        Routes --> Visual
+        Routes --> Forward
     end
-
-    subgraph Worker["ffmpeg container · FastAPI + FFmpeg"]
-        WorkerRoutes["app/main.py<br/>Validates the forwarded image"]
-        Resize["resize.py<br/>Resize → JPEG"]
-        Chroma["chroma.py<br/>Change chroma subsampling → JPEG"]
-        Compare["codec_comparison.py<br/>JPEG vs JPEG 2000 within a size budget → JSON"]
-        Binary["FFmpeg binary"]
-
-        WorkerRoutes --> Resize
-        WorkerRoutes --> Chroma
-        WorkerRoutes --> Compare
-        Resize --> Binary
-        Chroma --> Binary
-        Compare --> Binary
+    subgraph Worker["ffmpeg · internal port 8000"]
+        WorkerRoutes["FastAPI · app/main.py"]
+        Images["Image resize, chroma and codec comparison"]
+        Video["Video chroma and metadata"]
+        WorkerRoutes --> Images
+        WorkerRoutes --> Video
     end
-
-    Client -->|"HTTP · localhost:8000"| Routes
-    Forward -->|"Multipart POST · ffmpeg:8000"| WorkerRoutes
-    WorkerRoutes -.->|"JPEG or JSON response"| Forward
-    Routes -.->|"JPEG or JSON response"| Client
+    Client -->|"HTTP"| Routes
+    Forward -->|"Multipart POST to http://ffmpeg:8000"| WorkerRoutes
+    WorkerRoutes -.->|"JPEG, MP4 or JSON"| Forward
+    Sample["bbb_mp4 · read-only"] -->|"Optional resolution input"| Local
+    Local -->|"Resized MP4"| Output["video_outputs"]
 ```
 
-### How to run
+The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG and forwards video uploads for chroma and metadata processing. The worker has no `FFMPEG_URL`, so it runs the corresponding [service modules](practice2/architecture/services/) locally. A standalone API without this variable also runs these operations locally.
 
-From the repository root in PowerShell, with Docker running:
+### Service folders
+
+| Folder | Responsibilities |
+| --- | --- |
+| [images](practice2/architecture/services/images/) | Resize, chroma sampling and JPEG vs JPEG 2000 comparison |
+| [videos](practice2/architecture/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma and resolution |
+| [color](practice2/architecture/services/color/) | RGB and YUV conversion |
+| [compression](practice2/architecture/services/compression/) | Mini-JPEG, DCT, wavelets, zigzag ordering and run-length coding |
+
+### Endpoints
+
+`GET /` opens Swagger UI and `GET /health` reports the service status. The operations below use `POST`. Send RGB values as JSON and upload files with the multipart field `image` or `video`.
+
+| Route | Processing in Docker | Result |
+| --- | --- | --- |
+| `/color/rgb-to-yuv` | API | Y, U and V values |
+| `/jpeg/encode` | API | Mini-JPEG size estimate and grayscale PSNR |
+| `/image/resize`, `/image/chroma` | Worker | Resized or subsampled JPEG |
+| `/image/compare-codecs` | Worker | JPEG and JPEG 2000 comparison for a byte budget |
+| `/video/resolution` | API | Resized MP4, also saved in `practice2/video_outputs/` |
+| `/video/chroma` | Worker | MP4 with the selected chroma sampling |
+| `/video/metadata` | Worker | First video stream metadata |
+| `/video/audio-tracks` | API | ZIP with a 20-second MP4 containing AAC, MP3 and AC-3 tracks, plus an FFprobe report |
+| `/video/tracks` | API | MP4 track count, types and codecs |
+| `/video/motion-vectors` | API | MP4 with a block grid and optical-flow arrows |
+| `/video/yuv-histogram` | API | MP4 with Y, U and V histograms for each frame |
+| `/video/gop` | API | Frame types in presentation order and encoded sizes in bytes |
+| `/ai-check/video/metadata/gemini`, `/ai-check/video/metadata/claude` | Worker | Two alternative FFprobe reports from Seminar 2 |
+
+### Run Practice 2
+
+Start Docker Desktop and run these commands in PowerShell from the repository root. Check that port 8000 is free first. If you previously launched this lab as `s1_refactor`, stop that project before starting `practice2`. Changing the default name leaves existing containers running.
 
 ```powershell
-docker compose -f practice1/s1_refactor/compose.yaml up --build -d --wait
+$compose = 'practice2/architecture/compose.yaml'
+docker compose -f $compose up --build -d --wait
+Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-For a local run with Python and FFmpeg on the PATH:
+Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `practice2`. Only the API publishes a host port. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoints.
+
+### Run locally without Docker
+
+Install Python 3.12 and make sure `ffmpeg` and `ffprobe` are on your PATH. Stop the Docker API first if it occupies port 8000.
 
 ```powershell
-python -m pip install -r practice1/s1_refactor/requirements.txt
+python -m pip install -r practice2/architecture/requirements.txt
 Remove-Item Env:FFMPEG_URL -ErrorAction SilentlyContinue
-python -m uvicorn practice1.s1_refactor.app.main:app
+python -m uvicorn practice2.architecture.app.main:app
 ```
 
-Open [Swagger UI](http://127.0.0.1:8000/docs).
-
-### curl examples
+### Image and color examples
 
 Run from the repository root in PowerShell.
 
@@ -123,4 +145,35 @@ curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/jpeg/encode?quality=50"
 
 # POST /image/compare-codecs
 curl.exe -fsS -F "image=@$sampleImage" "$apiUrl/image/compare-codecs?target_size_bytes=100000"
+```
+
+### Video examples
+
+Set `$video` to an existing clip. Git excludes the Big Buck Bunny sample shown here. Only `/video/resolution` can use that sample without an upload. It returns HTTP 503 if both inputs are missing.
+
+```powershell
+$apiUrl = "http://127.0.0.1:8000"
+$video = "practice2/bbb_mp4/BigBuckBunny_320x180.mp4"
+
+curl.exe -fsS -F "video=@$video" "$apiUrl/video/metadata"
+curl.exe -fsS -F "video=@$video" "$apiUrl/video/tracks"
+curl.exe -fsS -F "video=@$video" --output resized.mp4 "$apiUrl/video/resolution?resolution=640x360"
+curl.exe -fsS -F "video=@$video" --output original.json "$apiUrl/video/gop"
+curl.exe -fsS -F "video=@$video" --output encoded.json "$apiUrl/video/gop?g=48&bf=2"
+```
+
+Compare `sequence` and `frames` in the two JSON files. The first request inspects the original video. The second re-encodes it with H.264, a maximum GOP length of 48 frames and up to two consecutive B-frames.
+
+### Tests and shutdown
+
+Run the full test suite in a temporary container from the repository root.
+
+```powershell
+docker compose -f practice2/architecture/compose.yaml run --build --rm --no-deps api python -m pytest -q
+```
+
+Stop Practice 2 when you finish.
+
+```powershell
+docker compose -f practice2/architecture/compose.yaml down
 ```
