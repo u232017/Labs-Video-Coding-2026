@@ -12,6 +12,7 @@ let mediaUrl = null;
 let hls = null;
 let busy = false;
 let stage = "idle";
+let activeJob = null;
 
 function updateProgress(message, percent = null) {
     statusText.textContent = message;
@@ -45,12 +46,16 @@ function updateMode() {
 
 function setBusy(value) {
     busy = value;
+    $("cancel").hidden = !value;
+    $("cancel").disabled = false;
+    $("live-stats").textContent = "";
     document.querySelector(".configuration").setAttribute("aria-busy", String(value));
     for (const control of form.querySelectorAll("input, select")) control.disabled = value;
     $("submit-button").disabled = value || !sourceFile;
 }
 
 function resetPlayer() {
+    resetStudio();
     if (hls) {
         hls.destroy();
         hls = null;
@@ -63,7 +68,9 @@ function resetPlayer() {
     $("quality-panel").hidden = true;
     $("quality-buttons").replaceChildren();
     $("placeholder").hidden = true;
+    $("sample").hidden = false;
     player.hidden = false;
+    $("player-tools").hidden = false;
     showNote();
 }
 
@@ -84,10 +91,11 @@ function selectFile(file) {
         $("error").textContent = "Choose a video smaller than 256 MiB.";
         $("error").hidden = false;
         input.value = "";
-        sourceFile = null;
-        $("submit-button").disabled = true;
-        $("file-name").textContent = "Choose a video";
-        $("file-details").textContent = "or drag it here · Up to 256 MiB";
+        if (sourceFile) {
+            const previous = new DataTransfer();
+            previous.items.add(sourceFile);
+            input.files = previous.files;
+        }
         return;
     }
     sourceFile = file;
@@ -216,9 +224,11 @@ function playLadderResult(result) {
 function showBundleResult(blob) {
     resetPlayer();
     player.hidden = true;
+    $("player-tools").hidden = true;
     $("placeholder").hidden = false;
+    $("sample").hidden = true;
     $("placeholder").querySelector("strong").textContent = "MP4 bundle ready";
-    $("placeholder").querySelector("span:last-child").textContent = "Download the ZIP to play individual renditions.";
+    $("placeholder").querySelector("span").textContent = "Download the ZIP to play individual renditions.";
     mediaUrl = URL.createObjectURL(blob);
     $("player-subtitle").textContent = "Encoding ladder";
     $("result-type").textContent = "ZIP";
@@ -231,6 +241,9 @@ function uploadVideo(url, file, progressId, mode) {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", url);
         xhr.responseType = "blob";
+        activeJob.xhr = xhr;
+        xhr.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
+        if (mode === "codec" && $("score").checked) xhr.setRequestHeader("X-Measure-VMAF", "true");
         xhr.setRequestHeader("X-Progress-Id", progressId);
         xhr.upload.onprogress = (event) => {
             stage = "upload";
@@ -247,7 +260,7 @@ function uploadVideo(url, file, progressId, mode) {
         xhr.onerror = () => reject(new Error("Could not reach the API. Check that the Practice 2 stack is running."));
         xhr.onload = async () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-                resolve({ blob: xhr.response, disposition: xhr.getResponseHeader("Content-Disposition") || "" });
+                resolve({ blob: xhr.response, metrics: JSON.parse(xhr.getResponseHeader("X-Video-Metrics") || "{}"), disposition: xhr.getResponseHeader("Content-Disposition") || "" });
                 return;
             }
             let detail = "HTTP " + xhr.status;
@@ -271,9 +284,17 @@ async function pollProgress(progressId, mode) {
         const response = await fetch("/video/progress/" + progressId, { cache: "no-store" });
         if (!response.ok) return;
         const data = await response.json();
-        if (stage !== "encode") return;
-        if (data.finalizing) {
-            updateProgress(mode === "ladder" ? "Packaging HLS and MP4 bundle" : "Finalizing video", 100);
+        if (stage !== "encode" || activeJob?.id !== progressId) return;
+        const stats = [];
+        if (data.frame > 0) stats.push(data.frame + " frames");
+        if (data.speed && data.frame > 0) stats.push(data.speed + "× speed");
+        if (data.frame > 0 && data.eta != null && !data.finalizing) stats.push("~" + data.eta + " s left");
+        $("live-stats").textContent = stats.join(" · ");
+        if (data.stage === "quality") {
+            $("live-stats").textContent = "";
+            updateProgress("Measuring VMAF");
+        } else if (data.finalizing) {
+            updateProgress(mode === "ladder" ? "Packaging renditions" : "Finalizing video", 100);
         } else {
             updateProgress(mode === "ladder" ? "Encoding four renditions" : "Encoding video", data.percent);
         }
@@ -281,6 +302,35 @@ async function pollProgress(progressId, mode) {
         // The upload request determines success or failure.
     }
 }
+
+$("cancel").onclick = async () => {
+    const job = activeJob;
+    if (!job) return;
+    $("cancel").disabled = true;
+    if (stage === "upload" || stage === "download") {
+        job.xhr.abort();
+        return;
+    }
+    try {
+        // The server registers the ID after parsing the upload and probing duration.
+        for (let attempt = 0; attempt < 20 && activeJob === job; attempt++) {
+            const res = await fetch("/video/progress/" + job.id, {method: "DELETE"});
+            if (res.ok) {
+                job.cancelled = true;
+                return;
+            }
+            if (res.status !== 404) break;
+            await new Promise(resolve => setTimeout(resolve, 250));
+        }
+    } catch {
+        // Keep the conversion active if the cancellation request fails.
+    } finally {
+        if (activeJob === job && !job.cancelled) {
+            $("cancel").disabled = false;
+            showNote("Cancellation is unavailable at this stage. Try again shortly.");
+        }
+    }
+};
 
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -293,9 +343,10 @@ form.addEventListener("submit", async (event) => {
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")
         : "/video/codec-convert?codec=" + encodeURIComponent(codec);
     const progressId = crypto.randomUUID();
+    activeJob = {id: progressId};
     const started = performance.now();
-    $("error").hidden = true;
-    clearDownload();
+    $("elapsed").textContent = "00:00";
+    selectFile(sourceFile);
     setBusy(true);
     stage = "upload";
     updateProgress("Uploading video", 0);
@@ -303,25 +354,31 @@ form.addEventListener("submit", async (event) => {
         const seconds = Math.floor((performance.now() - started) / 1000);
         $("elapsed").textContent = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
     }, 250);
-    const progressTimer = setInterval(() => {
-        if (mode === "codec" || stream) pollProgress(progressId, mode);
-    }, 600);
+    const progressTimer = setInterval(() => pollProgress(progressId, mode), 600);
 
     try {
         const response = await uploadVideo(url, sourceFile, progressId, mode);
-        if (mode === "ladder") {
-            if (stream) playLadderResult(JSON.parse(await response.blob.text()));
-            else showBundleResult(response.blob);
-        } else {
-            const name = response.disposition.match(/filename="([^"]+)"/)?.[1];
-            playCodecResult(response.blob, name || "converted." + (codec === "H.265" ? "mp4" : "webm"), codec);
-        }
+        const isStream = mode === "ladder" && stream;
+        const record = {
+            id: Date.now(), source: sourceFile, metrics: response.metrics,
+            name: response.disposition.match(/filename="([^"]+)"/)?.[1] || "encoding-ladder.zip",
+            type: mode === "codec" ? codec : isStream ? "HLS" : "ZIP",
+            stream: isStream ? JSON.parse(await response.blob.text()) : null,
+            blob: isStream ? null : response.blob,
+        };
+        displayResult(record);
+        if ($("remember").checked) remember(record);
         updateProgress("Complete", 100);
     } catch (error) {
+        if (error.name === "AbortError" || activeJob.cancelled || error.message === "Conversion cancelled") {
+            updateProgress("Cancelled", 0);
+            return;
+        }
         updateProgress("Conversion failed", 0);
         $("error").textContent = error.message;
         $("error").hidden = false;
     } finally {
+        activeJob = null;
         stage = "idle";
         clearInterval(elapsedTimer);
         clearInterval(progressTimer);
@@ -330,4 +387,4 @@ form.addEventListener("submit", async (event) => {
 });
 
 updateMode();
-if (input.files.length) selectFile(input.files[0]);
+document.addEventListener("DOMContentLoaded", () => { if (!sourceFile && input.files.length) selectFile(input.files[0]); });

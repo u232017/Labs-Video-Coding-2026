@@ -1,5 +1,4 @@
-import subprocess
-
+from .video_job import run_media
 from .video_ladder import archive_ladder, encode_ladder
 from .video_metadata import probe_metadata
 
@@ -29,5 +28,5 @@ def build_stream_ladder(source, directory, *, progress=None):
         "-var_stream_map", " ".join(variants),
         "-hls_segment_filename", "%v/seg%03d.ts", "%v/index.m3u8",
     ])
-    subprocess.run(command, cwd=directory, check=True, capture_output=True, timeout=300)
+    run_media(command, cwd=directory, progress=progress, timeout=300)
     archive_ladder(outputs, directory)

@@ -8,14 +8,17 @@
     <script defer src="common.js"></script>
     <script defer src="vendor/hls.min.js"></script>
     <script defer src="app.js"></script>
+    <script defer src="history.js"></script>
+    <script defer src="studio.js"></script>
 </head>
 <body>
     <header class="topbar">
         <div class="topbar-inner">
-            <a class="brand" href="/ui/"><span class="brand-mark" aria-hidden="true">M</span> Monster API</a>
+            <a class="brand" href="/ui/"><img src="monster.svg" width="38" height="38" alt=""> Monster API</a>
             <nav aria-label="Application links">
                 <span id="health" class="health" role="status"><span></span>Connecting</span>
                 <a href="/docs">API docs <span aria-hidden="true">↗</span></a>
+                <button id="theme" type="button" aria-label="Switch theme"></button>
             </nav>
         </div>
     </header>
@@ -56,6 +59,7 @@
                             <label><input type="radio" name="codec" value="H.265"><strong>H.265</strong><small>MP4 · AAC</small></label>
                             <label><input type="radio" name="codec" value="AV1"><strong>AV1</strong><small>WebM · Opus</small></label>
                         </div>
+                        <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
                     </fieldset>
 
                     <div class="ladder-settings" id="ladder-controls" hidden>
@@ -79,6 +83,7 @@
                         </label>
                     </div>
 
+                    <label class="remember"><input id="remember" type="checkbox" checked> Keep source and result in this browser</label>
                     <button class="primary" type="submit" id="submit-button" disabled>Convert video <span aria-hidden="true">→</span></button>
                 </form>
 
@@ -92,6 +97,8 @@
                         <span id="status" role="status">Ready for upload</span>
                         <span id="percentage"></span>
                     </div>
+                    <p id="live-stats"></p>
+                    <button id="cancel" class="secondary" type="button" hidden>Cancel conversion</button>
                     <p id="error" class="error" role="alert" hidden></p>
                 </section>
             </section>
@@ -106,12 +113,26 @@
                 </div>
                 <div class="video-stage">
                     <div id="placeholder" class="placeholder">
-                        <span class="play-icon" aria-hidden="true">▶</span>
+                        <img src="monster.svg" width="58" height="58" alt="">
                         <strong>No video loaded</strong>
-                        <span>Choose a source to get started.</span>
+                        <span>Choose a source or try the sample clip.</span>
+                        <button class="secondary" id="sample">Use Big Buck Bunny</button>
                     </div>
                     <video id="player" controls playsinline preload="metadata" hidden></video>
+                    <video id="original" muted playsinline hidden></video>
+                    <div id="wipe" hidden>
+                        <span>Original</span><span>Encoded</span><i></i>
+                        <input type="range" min="0" max="100" value="50" aria-label="Comparison split">
+                    </div>
                 </div>
+                <div class="player-tools" hidden id="player-tools">
+                    <button id="compare" class="secondary" aria-pressed="false" hidden>Compare</button>
+                    <button id="settings" class="secondary" aria-expanded="false" hidden>⚙ Quality</button>
+                    <label>Speed <select id="speed" aria-label="Playback speed"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select>×</label>
+                    <button id="stats" class="secondary" aria-expanded="false">Stats</button>
+                    <button id="expand" class="secondary" aria-label="Fullscreen">⛶</button>
+                </div>
+                <p id="technical" hidden></p>
                 <div id="quality-panel" class="quality-panel" hidden>
                     <div>
                         <h3>Playback quality</h3>
@@ -120,6 +141,8 @@
                     <div id="quality-buttons" class="quality-buttons" aria-label="HLS quality"></div>
                 </div>
                 <p id="playback-note" class="playback-note" role="status" hidden></p>
+                <div id="metrics" hidden></div>
+                <div id="renditions" hidden></div>
                 <div class="result-footer">
                     <div>
                         <h3 id="result-name">Output file</h3>
@@ -129,6 +152,11 @@
                 </div>
             </section>
         </div>
+        <section class="recent" hidden>
+            <h2>Recent conversions</h2>
+            <p>Up to five results stored in this browser.</p>
+            <div id="history"></div>
+        </section>
     </main>
 </body>
 </html>

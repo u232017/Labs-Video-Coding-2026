@@ -1,8 +1,8 @@
-import subprocess
 from zipfile import ZipFile
 
-from .video_metadata import probe_metadata
 from .video_formats import VIDEO_FORMATS
+from .video_job import run_media
+from .video_metadata import probe_metadata
 from .video_resolution import resize_output
 
 
@@ -47,7 +47,7 @@ def encode_ladder(source, directory, *, progress=None):
             *resize_output(output, width, height, bitrate=rate, display_ratio=ratio),
         ])
 
-    subprocess.run(command, check=True, capture_output=True, timeout=1800)
+    run_media(command, progress=progress, timeout=1800)
     return outputs
 
 
@@ -60,5 +60,5 @@ def archive_ladder(outputs, directory):
     return archive
 
 
-def build_ladder(source, directory):
-    return archive_ladder(encode_ladder(source, directory), directory)
+def build_ladder(source, directory, *, progress=None):
+    return archive_ladder(encode_ladder(source, directory, progress=progress), directory)

@@ -81,7 +81,7 @@ def test_frontend_is_served_with_its_assets(client):
     workbench = client.get("/ui/practice2.html")
     assert workbench.status_code == 200 and "Video workbench" in workbench.text
     assert client.get("/ui/tools.html?category=video").status_code == 200
-    for asset in ("styles.css", "common.js", "app.js", "tools.js", "vendor/hls.min.js"):
+    for asset in ("styles.css", "common.js", "app.js", "tools.js", "studio.js", "history.js", "monster.svg", "bunny.mp4", "vendor/hls.min.js"):
         assert client.get("/ui/" + asset).status_code == 200
 
 
@@ -143,7 +143,34 @@ def test_stream_ladder_serves_hls_and_mp4_bundle(client, tmp_path, monkeypatch, 
     assert download.status_code == 200
     with ZipFile(BytesIO(download.content)) as bundle:
         assert set(bundle.namelist()) == {"360p.mp4", "480p.mp4", "720p.mp4", "1080p.mp4"}
+        assert client.get(f"{base}/720p.mp4").content == bundle.read("720p.mp4")
     assert client.get(f"{base}/missing.ts").status_code == 404
+
+
+def test_studio_metrics(client, video_upload):
+    response = client.post("/video/codec-convert?codec=VP8", files=video_upload,
+                           headers={"X-Progress-Id": str(uuid4()), "X-Measure-VMAF": "true"})
+    assert response.status_code == 200
+    metrics = json.loads(response.headers["X-Video-Metrics"])
+    assert metrics["width"] == 128 and metrics["height"] == 72
+    assert metrics["bitrate"] > 0 and metrics["seconds"] > 0
+    assert metrics["vmaf"] is None or 0 <= metrics["vmaf"] <= 100
+
+
+def test_studio_cancellation(client, video_upload, tmp_path):
+    source = tmp_path / "input.mp4"
+    source.write_bytes(video_upload["video"][1])
+    progress_id = uuid4()
+    url = f"/video/progress/{progress_id}"
+    with pytest.raises(main.HTTPException) as error:
+        with main.report_video_progress(progress_id, source) as job:
+            job.write_text("frame=50\nout_time_us=10000000\nspeed=2x\nprogress=continue\n")
+            data = client.get(url).json()
+            assert data["frame"] == 50 and data["speed"] == 2 and data["eta"] == 6
+            assert client.delete(url).status_code == 200
+            assert job.cancel.is_set()
+    assert error.value.status_code == 409
+    assert client.delete(url).status_code == 404
 
 
 # Color

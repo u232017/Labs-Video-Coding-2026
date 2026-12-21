@@ -45,3 +45,27 @@ The updated full test suite returned 65 passed with 84.52% coverage. Its fronten
 ![The updated workspace selection page](HOME.png)
 
 ![Video metadata result in the Video workspace](VIDEO_TOOLS.png)
+
+## Monster Video Studio
+
+The full local suite passed **67 tests** with **85.02% coverage**. Run from the repository root.
+
+~~~powershell
+python -m pytest -q -c practice2/architecture/pytest.ini practice2/architecture/tests --tb=short
+python -m uvicorn practice2.architecture.app.main:app --host 127.0.0.1 --port 8000
+~~~
+
+Chrome checks on the local API covered the home page, workbench and Color workspace at 390 px with no horizontal overflow. The theme persisted after reload. The sample VP8 conversion returned a VMAF of 96.39. The comparison slider appeared over the two video layers and reopening the saved record restored playback. The ZIP preview decoded the 1080p rendition.
+
+With the 20-second 1080p60 upload, cancelling AV1 stopped the job. The original 20-second browser wait was too short while the suite was running. A separate run with a longer browser timeout verified HLS playback at 360p, 1080p and 480p and removal of the local entry. The API tests compare individual MP4 downloads against the ZIP contents. Docker and other browsers were not tested.
+
+### Sample
+
+[Big Buck Bunny](https://peach.blender.org/) © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The input was H.264 at 1920 × 1080, 60 fps, 20 seconds. Run these commands from practice2/architecture to reproduce the muted preview.
+
+~~~powershell
+ffmpeg -v error -ss 9 -i ../bbb_mp4/BBB_1080p60_20s.mp4 -t 7 -an -vf "fps=24,scale=960:540" -c:v libx264 -crf 24 -movflags +faststart app/frontend/bunny.mp4
+ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames:format=size -of csv=p=0 app/frontend/bunny.mp4
+~~~
+
+FFprobe confirmed the expected H.264 video at 960 × 540 and 168 frames. The sample occupies 550,621 bytes.

@@ -59,3 +59,19 @@ Chrome successfully exercised all 15 previous tools, the codec converter, the or
 **Assistant**
 
 Removed Gemini and Claude from the Video workspace and adjusted the home page to list eight video tools. The AI Check endpoints can still be accessed through Swagger. The frontend and AI Check route tests all passed (four tests).
+
+## Follow-up | Monster Video Studio
+
+> Implement the proposed visual and video workflow improvements on a separate branch. Keep the existing folder layout.
+
+**Assistant**
+
+The local branch `feature/monster-video-studio` keeps the [frontend](../architecture/app/frontend/) inside the existing API. The home page includes a playable excerpt, dark and light themes, workspace links and recent results.
+
+In the video workbench, choose a file or use the Big Buck Bunny sample. After a codec conversion, drag **Compare** across the picture to see the source and output together. The dashboard reports actual sizes, bitrate, dimensions, frame rate and encoding time. **Measure VMAF** runs an additional comparison when enabled. FFmpeg builds without libvmaf can still produce the download.
+
+The player supports automatic and manual HLS quality, playback speed, fullscreen, buffer statistics and individual MP4 downloads. FFmpeg reports frame count, speed and estimated time remaining. Cancel requests stop the running encoder.
+
+Browser history keeps up to five source/result pairs when enabled. HLS records refer to server files. Removing a history entry removes the browser copy only. A codec unsupported by the browser may still be downloaded but cannot be compared in that browser.
+
+[Verification results](log.md#monster-video-studio)

@@ -1,3 +1,4 @@
+import json
 from contextlib import contextmanager
 from functools import partial
 from io import BytesIO
@@ -13,7 +14,7 @@ from zipfile import ZipFile
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, FiniteFloat
@@ -34,7 +35,8 @@ from ..services.videos.video_metadata import probe_metadata, read_video_metadata
 from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.videos.video_motion_estimation import visualize_motion_vectors
 from ..services.videos.video_resolution import resize_video
-from ..services.videos.video_ladder import build_ladder
+from ..services.videos.video_ladder import LADDER, build_ladder
+from ..services.videos.video_job import ConversionCancelled, VideoJob
 from ..services.videos.video_tracks import read_mp4_tracks
 
 app = FastAPI(
@@ -549,9 +551,12 @@ def video_convert(
     video: UploadFile,
     codec: VideoCodec = Query(..., description="Target video codec"),
     progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
+    quality: bool = Header(False, alias="X-Measure-VMAF"),
 ):
     """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
-    return video_download(video, partial(convert_video, codec=codec), progress_id=progress_id)
+    if quality and progress_id is None:
+        progress_id = uuid4()
+    return video_download(video, partial(convert_video, codec=codec, quality=quality), progress_id=progress_id)
 
 
 @app.post(
@@ -562,13 +567,16 @@ def video_convert(
     response_class=FileResponse,
     responses={200: {"content": {"application/zip": {}}}},
 )
-def encoding_ladder(video: UploadFile):
+def encoding_ladder(
+    video: UploadFile,
+    progress_id: UUID | None = Header(None, alias="X-Progress-Id", include_in_schema=False),
+):
     """Upload one video and download four H.264 MP4 files in a ZIP.
 
     Video targets: 1080p at 5000, 720p at 2800, 480p at 1400 and 360p at 700 kb/s.
     Smaller sources are upscaled. The first audio track is encoded as AAC if present.
     """
-    return video_download(video, build_ladder, media_type="application/zip")
+    return video_download(video, build_ladder, media_type="application/zip", progress_id=progress_id)
 
 
 @contextmanager
@@ -582,13 +590,16 @@ def report_video_progress(progress_id, source):
         duration = float(report.get("format", {}).get("duration"))
     except (TypeError, ValueError):
         duration = None
-    progress = source.with_name("progress.txt")
+    progress = VideoJob(source.with_name("progress.txt"), duration)
     with video_progress_lock:
         if progress_id in video_progress:
             raise HTTPException(409, "This progress ID is already in use")
-        video_progress[progress_id] = (progress, duration)
+        video_progress[progress_id] = progress
     try:
         yield progress
+        progress.check()
+    except ConversionCancelled as error:
+        raise HTTPException(409, "Conversion cancelled") from error
     finally:
         with video_progress_lock:
             video_progress.pop(progress_id, None)
@@ -601,17 +612,17 @@ def get_video_progress(progress_id: UUID):
     if job is None:
         raise HTTPException(404, "No active video conversion")
 
-    progress, duration = job
-    try:
-        lines = progress.read_text(encoding="ascii").splitlines()
-    except FileNotFoundError:
-        lines = []
-    values = dict(line.split("=", 1) for line in lines if "=" in line)
-    elapsed = values.get("out_time_us", "")
-    percent = None
-    if duration and duration > 0 and elapsed.lstrip("-").isdigit():
-        percent = min(100, max(0, round(int(elapsed) / 1_000_000 / duration * 100)))
-    return {"percent": percent, "finalizing": values.get("progress") == "end"}
+    return job.snapshot()
+
+
+@app.delete("/video/progress/{progress_id}", include_in_schema=False)
+def cancel_conversion(progress_id: UUID):
+    with video_progress_lock:
+        job = video_progress.get(progress_id)
+        if job is None:
+            raise HTTPException(404, "No active video conversion")
+        job.cancel.set()
+    return {"cancelled": True}
 
 
 def video_download(video, convert, media_type=None, progress_id=None):
@@ -627,7 +638,8 @@ def video_download(video, convert, media_type=None, progress_id=None):
         with report_video_progress(progress_id, source) as progress:
             output = convert(source, source.parent, progress=progress) if progress else convert(source, source.parent)
         download = FileResponse(
-            output, filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
+            output, headers={"X-Video-Metrics": json.dumps(progress.metrics)} if progress else None,
+            filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
             background=BackgroundTask(directory.cleanup),
         )
         return download
@@ -687,6 +699,18 @@ def encoding_ladder_stream(
 @app.get("/streams/{stream_id}/{asset:path}", include_in_schema=False)
 def get_stream_asset(stream_id: UUID, asset: str):
     directory = (stream_output_dir() / stream_id.hex).resolve()
+    if asset in {f"{height}p.mp4" for _, height, _ in LADDER}:
+        archive = directory / "encoding-ladder.zip"
+        if not archive.is_file():
+            raise HTTPException(404, "Stream asset not found")
+
+        def chunks():
+            with ZipFile(archive) as bundle, bundle.open(asset) as media:
+                yield from iter(lambda: media.read(1024 * 512), b"")
+
+        return StreamingResponse(chunks(), media_type="video/mp4", headers={
+            "Content-Disposition": f'attachment; filename="{asset}"',
+        })
     target = (directory / asset).resolve()
     media_types = {
         ".m3u8": "application/vnd.apple.mpegurl",
