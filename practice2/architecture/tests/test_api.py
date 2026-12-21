@@ -3,6 +3,7 @@ from io import BytesIO
 from random import Random
 import subprocess
 from threading import BoundedSemaphore
+from zipfile import ZipFile
 
 import cv2
 import numpy as np
@@ -199,6 +200,62 @@ def test_video_routes_use_services(client, video_upload, tmp_path, monkeypatch, 
     response = client.post(f"/video/{route}", params=params, files=video_upload)
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
+
+
+def test_encoding_ladder(client, tmp_path):
+    source = tmp_path / "portrait.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=90x160:r=5:d=1",
+        "-c:v", "libx264", str(source),
+    ], check=True)
+    response = client.post("/video/encoding-ladder", files={"video": ("clip.mp4", source.read_bytes())})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    with ZipFile(BytesIO(response.content)) as bundle:
+        rows = bundle.read("ladder.csv").decode().splitlines()
+        assert rows[1:] == [
+            "1080p.mp4,1920,1080,5000", "720p.mp4,1280,720,2800",
+            "480p.mp4,854,480,1400", "360p.mp4,640,360,700",
+        ]
+        for row in rows[1:]:
+            name, width, height, _ = row.split(",")
+            path = bundle.extract(name, tmp_path)
+            streams = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", path,
+            ]))["streams"]
+            video, = streams
+            assert video["codec_name"] == "h264"
+            assert (video["width"], video["height"]) == (int(width), int(height))
+            assert video["nb_frames"] == "5"
+
+
+def test_encoding_ladder_invalid_video(client):
+    assert client.post("/video/encoding-ladder").status_code == 422
+    response = client.post("/video/encoding-ladder", files={"video": ("bad.mp4", b"invalid")})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("params, expected", [
+    ({"resolution": ["360p", "480p"], "bitrate": [600, 1100]},
+     ["360p.mp4,640,360,600", "480p.mp4,854,480,1100"]),
+    ({"resolution": "360p"}, ["360p.mp4,640,360,700"]),
+])
+def test_custom_ladder(client, video_upload, params, expected):
+    response = client.post("/video/encoding-ladder", params=params, files=video_upload)
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as bundle:
+        assert bundle.read("ladder.csv").decode().splitlines()[1:] == expected
+        assert bundle.namelist() == [row.split(",")[0] for row in expected] + ["ladder.csv"]
+
+
+@pytest.mark.parametrize("params", [
+    {"resolution": "900p"}, {"resolution": ["720p", "720p"]},
+    {"resolution": "480p", "bitrate": [500, 700]},
+    {"resolution": "360p", "bitrate": 0}, {"resolution": "720p", "bitrate": 100001},
+])
+def test_invalid_ladder_options(client, video_upload, params):
+    response = client.post("/video/encoding-ladder", params=params, files=video_upload)
+    assert response.status_code == 422
 
 
 # Video: motion vectors

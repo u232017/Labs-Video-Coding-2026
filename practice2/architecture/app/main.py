@@ -31,6 +31,7 @@ from ..services.videos.video_metadata import read_video_metadata
 from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.videos.video_motion_estimation import visualize_motion_vectors
 from ..services.videos.video_resolution import resize_video
+from ..services.videos.video_ladder import LADDER, build_ladder
 from ..services.videos.video_tracks import read_mp4_tracks
 
 app = FastAPI(
@@ -538,6 +539,48 @@ def video_gop(
 )
 def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description="Target video codec")):
     """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
+    return video_download(video, partial(convert_video, codec=codec))
+
+
+@app.post(
+    "/video/encoding-ladder",
+    tags=["Video"],
+    summary="Practice 2 · Exercise 4 · Encoding Ladder",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def encoding_ladder(
+    video: UploadFile,
+    resolution: list[Literal["1080p", "720p", "480p", "360p"]] = Query(
+        default=[], description="Select one or more levels. Leave empty for all four.",
+    ),
+    bitrate: list[int] = Query(
+        default=[], description="Video kb/s per selected resolution, in the same order. Leave empty for defaults.",
+    ),
+):
+    """Download a ZIP with ladder.csv and one H.264 MP4 per selected level.
+
+    Example: select 720p and 360p, then add 2200 and 600 as separate bitrate items.
+    Default order and targets in kb/s: 1080p at 5000, 720p at 2800, 480p at 1400 and 360p at 700.
+    Smaller sources are upscaled. The first audio track is encoded as AAC if present.
+    """
+    presets = {f"{height}p": (width, height, rate) for width, height, rate in LADDER}
+    selected = resolution or list(presets)
+    if len(set(selected)) != len(selected):
+        raise HTTPException(422, "Select each resolution only once")
+    if bitrate and len(bitrate) != len(selected):
+        raise HTTPException(422, "Provide one bitrate per selected resolution")
+    if any(rate < 1 or rate > 100_000 for rate in bitrate):
+        raise HTTPException(422, "Bitrates must be between 1 and 100000 kb/s")
+    levels = []
+    for index, name in enumerate(selected):
+        width, height, default_rate = presets[name]
+        levels.append((width, height, bitrate[index] if bitrate else default_rate))
+    return video_download(video, partial(build_ladder, levels=levels), media_type="application/zip")
+
+
+def video_download(video, convert, media_type=None):
     if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
         raise HTTPException(413, "Video file exceeds the upload size limit")
 
@@ -547,13 +590,13 @@ def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description=
         source = Path(directory.name) / "input"
         with source.open("wb") as file:
             copyfileobj(video.file, file)
-        output = convert_video(source, source.parent, codec)
+        output = convert(source, source.parent)
         download = FileResponse(
-            output, filename=output.name, media_type=f"video/{output.suffix[1:]}",
+            output, filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
             background=BackgroundTask(directory.cleanup),
         )
         return download
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Could not convert the uploaded video") from error
     except subprocess.TimeoutExpired as error:
         raise HTTPException(504, "Video conversion timed out") from error
