@@ -224,7 +224,8 @@ def video_resolution(
     name = "BigBuckBunny" if video is None else "video"
     filename = f"{name}_{width}x{height}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
-    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    internal_filename = f"video_{uuid4().hex}.mp4"
+    output = output_dir / internal_filename
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         output_dir = output_dir.resolve()
@@ -239,7 +240,7 @@ def video_resolution(
                 with source.open("wb") as file:
                     copyfileobj(video.file, file)
 
-            converted = Path(directory) / filename
+            converted = Path(directory) / internal_filename
             resize_video(source, converted, width, height, copy_audio=video is None)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:
