@@ -31,7 +31,7 @@ from ..services.videos.video_metadata import read_video_metadata
 from ..services.videos.video_metadata_ai import GeminiVideoMetadata, read_claude_metadata, read_gemini_metadata
 from ..services.videos.video_motion_estimation import visualize_motion_vectors
 from ..services.videos.video_resolution import resize_video
-from ..services.videos.video_ladder import LADDER, build_ladder
+from ..services.videos.video_ladder import build_ladder
 from ..services.videos.video_tracks import read_mp4_tracks
 
 app = FastAPI(
@@ -550,34 +550,13 @@ def video_convert(video: UploadFile, codec: VideoCodec = Query(..., description=
     response_class=FileResponse,
     responses={200: {"content": {"application/zip": {}}}},
 )
-def encoding_ladder(
-    video: UploadFile,
-    resolution: list[Literal["1080p", "720p", "480p", "360p"]] = Query(
-        default=[], description="Select one or more levels. Leave empty for all four.",
-    ),
-    bitrate: list[int] = Query(
-        default=[], description="Video kb/s per selected resolution, in the same order. Leave empty for defaults.",
-    ),
-):
-    """Download a ZIP with ladder.csv and one H.264 MP4 per selected level.
+def encoding_ladder(video: UploadFile):
+    """Upload one video and download four H.264 MP4 files in a ZIP.
 
-    Example: select 720p and 360p, then add 2200 and 600 as separate bitrate items.
-    Default order and targets in kb/s: 1080p at 5000, 720p at 2800, 480p at 1400 and 360p at 700.
+    Video targets: 1080p at 5000, 720p at 2800, 480p at 1400 and 360p at 700 kb/s.
     Smaller sources are upscaled. The first audio track is encoded as AAC if present.
     """
-    presets = {f"{height}p": (width, height, rate) for width, height, rate in LADDER}
-    selected = resolution or list(presets)
-    if len(set(selected)) != len(selected):
-        raise HTTPException(422, "Select each resolution only once")
-    if bitrate and len(bitrate) != len(selected):
-        raise HTTPException(422, "Provide one bitrate per selected resolution")
-    if any(rate < 1 or rate > 100_000 for rate in bitrate):
-        raise HTTPException(422, "Bitrates must be between 1 and 100000 kb/s")
-    levels = []
-    for index, name in enumerate(selected):
-        width, height, default_rate = presets[name]
-        levels.append((width, height, bitrate[index] if bitrate else default_rate))
-    return video_download(video, partial(build_ladder, levels=levels), media_type="application/zip")
+    return video_download(video, build_ladder, media_type="application/zip")
 
 
 def video_download(video, convert, media_type=None):

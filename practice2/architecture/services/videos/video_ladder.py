@@ -43,13 +43,12 @@ def _encode_level(resized, output, width, height, rate):
     )
 
 
-def build_ladder(source, directory, *, levels=LADDER):
+def build_ladder(source, directory):
     ratio = _display_ratio(source)
     resized = directory / "resized.mkv"
     archive = directory / "encoding-ladder.zip"
-    manifest = ["file,width,height,target_video_kbps"]
     with ZipFile(archive, "w") as bundle:
-        for width, height, rate in levels:
+        for width, height, rate in LADDER:
             output = directory / f"{height}p.mp4"
             # Fit the picture inside this level before padding to the final size.
             fit_width = min(width, max(2, 2 * round(height * ratio / 2)))
@@ -59,6 +58,4 @@ def build_ladder(source, directory, *, levels=LADDER):
             resized.unlink()
             bundle.write(output, output.name)
             output.unlink()
-            manifest.append(f"{output.name},{width},{height},{rate}")
-        bundle.writestr("ladder.csv", "\n".join(manifest) + "\n")
     return archive

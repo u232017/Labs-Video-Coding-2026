@@ -6,7 +6,7 @@
 
 ## Agent response
 
-We added **POST /video/encoding-ladder** to the [FastAPI app](../architecture/app/main.py). Upload a video to download a ZIP containing four MP4 files and a CSV listing the target settings.
+We added **POST /video/encoding-ladder** to the [FastAPI app](../architecture/app/main.py). Upload a video to download a ZIP containing four MP4 files.
 
 ### How did we reuse previous exercises?
 
@@ -18,11 +18,11 @@ We chose 700, 1,400, 2,800 and 5,000 kb/s to cover a range from constrained conn
 
 ### What did we check?
 
-All 65 tests passed locally. The new [API tests](../architecture/tests/test_api.py) check the ZIP, CSV, dimensions, video codec, frame counts, silent portrait input and missing or invalid uploads. A separate 1080p test verified audio and keyframe alignment. All four outputs retained 144 frames over six seconds, with keyframes at 0, 2 and 4 seconds.
+The fixed ladder was tested locally. The new [API tests](../architecture/tests/test_api.py) check the ZIP, dimensions, video codec, frame counts, silent portrait input and missing or invalid uploads. A separate 1080p test verified audio and keyframe alignment. All four outputs retained 144 frames over six seconds, with keyframes at 0, 2 and 4 seconds.
 
 ### What are the limitations?
 
-The short synthetic clip verifies the output structure and timing. It does not establish optimal quality for every source. By default, all levels are generated even when the input is smaller. Each encode has a 300-second timeout.
+The short synthetic clip verifies the output structure and timing. It does not establish optimal quality for every source. All levels are generated even when the input is smaller. Each encode has a 300-second timeout.
 
 
 ## Follow-up | Keep Video Resolution unchanged
@@ -37,11 +37,11 @@ We initially extended resize_video to accept a target bitrate. We restored the o
 
 Yes. The ladder imports resize_video from video_resolution.py. It copies the audio into each temporary MKV and applies the target bitrate in a second video encode. This preserves the original function at the cost of extra processing time and possible compression loss.
 
-## Follow-up | Interactive settings
+## Follow-up | Fixed ladder
 
-> Can I choose the resolution and bitrate interactively?
+> Can you remove the interactive settings and download all four resolutions together?
 
-We added two optional controls to the same Swagger endpoint. Select one or more resolutions and enter one video bitrate per level in kb/s. Leave both empty for the original four levels. The service passes only the selected dimensions to resize_video and records the chosen targets in ladder.csv.
+The endpoint accepts one video upload and returns a ZIP containing only 1080p.mp4, 720p.mp4, 480p.mp4 and 360p.mp4. The API tests check that Swagger exposes no query controls.
 
 ## Follow-up | Per-title encoding
 

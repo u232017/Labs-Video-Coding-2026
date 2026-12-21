@@ -1,6 +1,6 @@
 ﻿# Practice 2 · Exercise 4 · Chosen ladder
 
-Upload one video to **POST /video/encoding-ladder**. The download is a ZIP containing the selected H.264 MP4 files and a `ladder.csv` with their dimensions and target video bitrates.
+Upload one video to **POST /video/encoding-ladder**. The download is a ZIP containing four H.264 MP4 files.
 
 ## Ladder and justification
 
@@ -25,8 +25,8 @@ During a quiet shot in Big Buck Bunny, the background can stay almost unchanged 
 
 The difference depends on the footage. Fur, leaves and fast action can also make an animated scene demanding. To choose a ladder for each title, we would encode representative scenes at several bitrates per resolution, compare VMAF at a common display size and inspect motion and fine detail. We could then drop levels that use more bandwidth without a visible improvement.
 
-The table gives default targets. We have not measured separate ladders for these two titles. The local 320 × 180 BBB sample cannot demonstrate the benefit of native HD detail.
+The table gives fixed targets. We have not measured separate ladders for these two titles. The local 320 × 180 BBB sample cannot demonstrate the benefit of native HD detail.
 
-## Choosing levels in Swagger
+## Download the four videos
 
-Open [Encoding Ladder](http://127.0.0.1:8004/docs#/Video/encoding_ladder_video_encoding_ladder_post) and click **Try it out**. Leave both settings empty for the full ladder, or select resolutions and enter one bitrate per level in the same order. For example, select 720p and 360p, then enter 2200 and 600 as separate items. Upload the video and click **Execute** to download the ZIP.
+Open [Encoding Ladder](http://127.0.0.1:8004/docs#/Video/encoding_ladder_video_encoding_ladder_post), click **Try it out**, upload one video and click **Execute**. Use **Download file** to save the ZIP containing all four resolutions.
