@@ -221,3 +221,11 @@ The focused checks and FFprobe measurements are recorded in the [color effects v
 **Assistant**
 
 Added **Color effects** as its own Practice 2 processing mode, separate from **Codec converter** and **Encoding ladder**. Its own controls select the effect and output codec, and saved results restore that mode and its settings. The codec converter no longer shows color-effect controls or calls the effects endpoint.
+
+## Follow-up | Keep the three modes in one row and remove the effect codec option
+
+> quiero ue se vean las 3 en la misma fila y en color efect no tiene que haber una opcion del codec
+
+**Assistant**
+
+The three processing modes now share one row. **Color effects** only asks for the effect; it returns a fixed VP8/WebM output and no longer exposes codec selection in the interface or API. History restores the selected effect without a codec setting.

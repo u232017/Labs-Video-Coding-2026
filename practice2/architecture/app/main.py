@@ -661,19 +661,18 @@ def video_convert(
 def video_color_effect(
     video: UploadFile,
     effect: ColorEffect = Query(..., description="original, sepia, black-and-white or negative"),
-    codec: VideoCodec = Query("VP8", description="Output video codec; controls the output container and audio codec."),
     progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
     quality: bool = Header(False, alias="X-Measure-VMAF"),
 ):
-    """Apply the effect to every frame, retaining the source resolution and selected output format.
+    """Apply the effect to every frame and return a VP8 WebM at the source resolution.
 
-    Example: `curl -X POST 'http://localhost:8000/video/color-effects?effect=sepia&codec=VP8' -F 'video=@clip.mp4' -o sepia.webm`.
+    Example: `curl -X POST 'http://localhost:8000/video/color-effects?effect=sepia' -F 'video=@clip.mp4' -o sepia.webm`.
     For images, use `POST /image/color-effects?effect=sepia` with the multipart field `image`.
     """
     if quality and progress_id is None:
         progress_id = uuid4()
     return video_download(
-        video, partial(convert_video, codec=codec, effect=effect, quality=quality), progress_id=progress_id,
+        video, partial(convert_video, codec="VP8", effect=effect, quality=quality), progress_id=progress_id,
     )
 
 

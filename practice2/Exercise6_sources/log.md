@@ -20,6 +20,21 @@ Manual FFprobe check of the sepia WebM reported `codec_name=vp8`, `width=64`, `h
 
 Added a dedicated **Color effects** processing mode with separate effect and output-codec controls; Codec converter no longer includes effects. The mode is stored with browser history records and restored with its selected values. The focused frontend/API checks pass (12 tests).
 
+## UI clarification
+
+The three processing modes are displayed in one row. Color effects no longer offers or accepts codec selection; it always returns VP8/WebM, while the effect selection remains restorable from browser history. The focused checks cover the three-column CSS rule, the absence of a codec control and API parameter, and all four effects with the fixed output.
+
+Command:
+
+From `practice2/architecture`:
+
+```sh
+docker build -t practice2-api-test -f Dockerfile.api .
+docker run --rm practice2-api-test python -m pytest --no-cov -q practice2/architecture/tests/test_api.py -k 'frontend_is_served_with_its_assets or frontend_covers_the_api_post_routes or video_color_effects or color_effects_reject_unsupported'
+```
+
+Result: 7 passed. Python and JavaScript syntax checks also passed.
+
 ## Full suite
 
 The complete Practice 2 suite reported 83 passed and 2 failed (85.37% coverage, above the 70% threshold). Both failures were the existing `test_stream_ladder_serves_hls_and_mp4_bundle` cases: requests for nested rendition playlists returned HTTP 404. The HLS stream route and asset-serving route were not changed for this task.

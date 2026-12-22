@@ -233,13 +233,13 @@ form.addEventListener("submit", async (event) => {
     if (busy || !sourceFile) return;
 
     const mode = selectedMode();
+    const codec = mode === "codec" ? selectedCodec() : undefined;
     const stream = $("ladder-output").value === "stream";
-    const codec = mode === "effects" ? $("effect-codec").value : selectedCodec();
     const effect = $("color-effect").value;
     const url = mode === "ladder"
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")
         : mode === "effects"
-            ? "/video/color-effects?codec=" + encodeURIComponent(codec) + "&effect=" + encodeURIComponent(effect)
+            ? "/video/color-effects?effect=" + encodeURIComponent(effect)
             : "/video/codec-convert?codec=" + encodeURIComponent(codec);
     selectFile(sourceFile);
     setBusy(true);
@@ -250,11 +250,10 @@ form.addEventListener("submit", async (event) => {
             id: Date.now(), source: sourceFile, metrics: response.metrics,
             name: response.disposition.match(/filename="([^"]+)"/)?.[1] || "encoding-ladder.zip",
             type: mode === "codec" ? codec
-                : mode === "effects" ? $("color-effect").selectedOptions[0].textContent + " · " + codec
+                : mode === "effects" ? $("color-effect").selectedOptions[0].textContent
                     : isStream ? "HLS" : "ZIP",
             mode: mode === "effects" ? "effects" : undefined,
             effect: mode === "effects" ? effect : undefined,
-            codec: mode === "effects" ? codec : undefined,
             stream: isStream ? JSON.parse(await response.blob.text()) : null,
             blob: isStream ? null : response.blob,
         };

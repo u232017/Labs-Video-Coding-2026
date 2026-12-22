@@ -83,7 +83,8 @@ def test_frontend_is_served_with_its_assets(client):
     assert 'value="effects"> Color effects' in workbench.text
     assert 'id="effect-controls" hidden' in workbench.text
     assert 'id="color-effect"' in workbench.text
-    assert 'id="effect-codec"' in workbench.text
+    assert "effect-codec" not in workbench.text
+    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in client.get("/ui/styles.css").text
     for effect in ("original", "sepia", "black-and-white", "negative"):
         assert f'value="{effect}"' in workbench.text
     assert client.get("/ui/tools.html?category=video").status_code == 200
@@ -105,7 +106,10 @@ def test_frontend_covers_the_api_post_routes(client):
     assert previous_paths == paths - practice_paths
     for path in practice_paths:
         assert path in workbench
-    assert '/video/color-effects?codec=' in workbench
+    assert '/video/color-effects?effect=' in workbench
+    effect_parameters = schema["/video/color-effects"]["post"]["parameters"]
+    assert "effect" in {parameter["name"] for parameter in effect_parameters}
+    assert "codec" not in {parameter["name"] for parameter in effect_parameters}
     assert 'record.mode === "effects"' in history
 
 
@@ -141,7 +145,7 @@ def test_tracked_video_tools(client, video_upload, tmp_path, monkeypatch, route)
 
 
 @pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
-def test_video_color_effects_cover_full_video_and_preserve_codec(client, tmp_path, effect):
+def test_video_color_effects_cover_full_video_with_fixed_output(client, tmp_path, effect):
     source = tmp_path / "source.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=2:d=1",
@@ -149,7 +153,7 @@ def test_video_color_effects_cover_full_video_and_preserve_codec(client, tmp_pat
         check=True, timeout=30,
     )
     response = client.post(
-        "/video/color-effects", params={"effect": effect, "codec": "VP8"},
+        "/video/color-effects", params={"effect": effect},
         files={"video": (source.name, source.read_bytes(), "video/mp4")},
     )
     assert response.status_code == 200, response.text

@@ -91,7 +91,6 @@ async function restoreHistory() {
         } else if (record.mode === "effects") {
             form.querySelector('[value="effects"]').checked = true;
             $("color-effect").value = record.effect;
-            $("effect-codec").value = record.codec;
         } else {
             form.querySelector('[value="' + record.type + '"]').checked = true;
         }
