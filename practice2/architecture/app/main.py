@@ -276,9 +276,10 @@ def video_resolution(
         return resolved_candidate
 
     name = "BigBuckBunny" if video is None else "video"
-    filename = f"{name}_{width}x{height}.mp4"
+    download_filename = f"{name}_{width}x{height}.mp4"
+    internal_filename = f"video_{uuid4().hex}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR))).resolve()
-    output_candidate = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    output_candidate = output_dir / internal_filename
     output = _ensure_within_base(output_dir, output_candidate)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -288,7 +289,7 @@ def video_resolution(
                 with source.open("wb") as file:
                     copyfileobj(video.file, file)
 
-            converted = Path(directory) / filename
+            converted = Path(directory) / internal_filename
             resize = partial(resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
             headers = process_video_tool(source, converted, resize, progress_id, quality=quality)
             converted.replace(output)
@@ -301,7 +302,7 @@ def video_resolution(
     except OSError as error:
         raise HTTPException(500, "FFmpeg could not resize the video") from error
 
-    return FileResponse(output, media_type="video/mp4", filename=filename, headers=headers)
+    return FileResponse(output, media_type="video/mp4", filename=download_filename, headers=headers)
 
 
 @app.post(
