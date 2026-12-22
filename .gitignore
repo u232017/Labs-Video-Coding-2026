@@ -33,7 +33,8 @@ develop-eggs/
 dist/
 
 # Video inputs and outputs
-/practice2/bbb_mp4
+/practice2/bbb_mp4/*
+!/practice2/bbb_mp4/BBB_1080p60_20s.mp4
 /practice2/video_outputs/
 /seminar2/bbb_mp4
 /seminar2/video_outputs/
