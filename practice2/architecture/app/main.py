@@ -266,15 +266,20 @@ def video_resolution(
     if video is None and not source.is_file():
         raise HTTPException(503, "Big Buck Bunny source video is unavailable")
 
+    def _ensure_within_base(base_dir: Path, candidate: Path) -> Path:
+        resolved_base = base_dir.resolve()
+        resolved_candidate = candidate.resolve()
+        try:
+            resolved_candidate.relative_to(resolved_base)
+        except ValueError as error:
+            raise HTTPException(400, "Invalid output path") from error
+        return resolved_candidate
+
     name = "BigBuckBunny" if video is None else "video"
     filename = f"{name}_{width}x{height}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR))).resolve()
     output_candidate = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
-    output = output_candidate.resolve()
-    try:
-        output.relative_to(output_dir)
-    except ValueError as error:
-        raise HTTPException(400, "Invalid output path") from error
+    output = _ensure_within_base(output_dir, output_candidate)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output_dir) as directory:
