@@ -30,7 +30,6 @@ function updateMode() {
 
 function setBusy(value) {
     busy = value;
-    $("sample").disabled = value;
     document.querySelector(".configuration").setAttribute("aria-busy", String(value));
     for (const control of form.querySelectorAll("input, select")) control.disabled = value;
     $("submit-button").disabled = value || !sourceFile;

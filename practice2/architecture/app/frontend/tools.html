@@ -6,10 +6,10 @@
     <title>Monster API | Tools</title>
     <link rel="stylesheet" href="styles.css">
     <script defer src="common.js"></script>
-    <script defer src="video.js"></script>
-    <script defer src="tools.js"></script>
+    <script defer src="video.js?v=upload-1"></script>
+    <script defer src="tools.js?v=preview-1"></script>
     <script defer src="history.js"></script>
-    <script defer src="studio.js"></script>
+    <script defer src="studio.js?v=upload-1"></script>
 </head>
 <body>
     <header class="topbar">
@@ -49,11 +49,10 @@
                                 <legend id="upload-legend">Source file</legend>
                                 <label class="upload-zone" id="drop-zone" for="tool-file">
                                     <span class="upload-icon" aria-hidden="true">↑</span>
-                                    <strong id="file-name">Choose a file</strong>
+                                    <strong id="file-name">Upload a file</strong>
                                     <span id="file-details"></span>
                                     <input id="tool-file" type="file">
                                 </label>
-                                <button type="button" class="text-button" id="sample">Use Big Buck Bunny · 20 s</button>
                                 <button type="button" class="text-button" id="remove-file" hidden>Remove file</button>
                             </fieldset>
                             <div id="parameters" class="form-fields"></div>

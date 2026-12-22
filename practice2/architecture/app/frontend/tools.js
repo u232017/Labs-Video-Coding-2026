@@ -159,11 +159,12 @@ function resetResult() {
     $("result-subtitle").textContent = "Run the selected exercise to see its output.";
 }
 
-function showEmpty(message) {
-    const placeholder = document.createElement("div");
-    placeholder.className = "empty-result";
-    placeholder.textContent = message;
-    result.replaceChildren(placeholder);
+function showEmpty(title, message) {
+    const placeholder = $("placeholder");
+    placeholder.querySelector("strong").textContent = title;
+    placeholder.querySelector("span").textContent = message;
+    player.hidden = $("player-tools").hidden = true;
+    $("video-panel").hidden = placeholder.hidden = false;
 }
 
 function showMedia(url, type) {
@@ -184,7 +185,7 @@ player.addEventListener("error", () => {
 });
 
 function uploadHint() {
-    return tool.upload === "image" ? "PNG or JPEG · Up to 64 MiB" : "Choose or drop a video · Up to 256 MiB";
+    return tool.upload === "image" ? "PNG or JPEG · Up to 64 MiB" : "or drag it here · Up to 256 MiB";
 }
 
 function updateSubmit() {
@@ -201,15 +202,18 @@ function selectFile(file) {
     }
     source = file || null;
     resetResult();
-    $("file-name").textContent = source ? source.name : (tool.upload ? "Choose a " + tool.upload : "Choose a file");
+    $("file-name").textContent = source ? source.name : "Upload a file";
     $("file-details").textContent = source ? formatBytes(source.size) : uploadHint();
     $("remove-file").hidden = !source;
     if (source) {
         mediaUrl = URL.createObjectURL(source);
         $("result-subtitle").textContent = "Source preview";
         showMedia(mediaUrl, tool.upload === "image" ? "img" : "video");
+    } else if (tool.upload) {
+        showEmpty(tool.upload === "video" ? "No video loaded" : "No image loaded",
+            "Upload a file to preview it here.");
     } else {
-        showEmpty("Your result will appear here.");
+        showEmpty("No color converted yet", "Run RGB to YUV to see the converted values.");
     }
     showStatus("Ready", 0);
     $("elapsed").textContent = "00:00";
@@ -260,7 +264,7 @@ function selectTool(index) {
     input.required = Boolean(tool.upload);
     input.accept = tool.upload === "image" ? "image/png,image/jpeg,.png,.jpg,.jpeg" : "video/*,.mp4,.mov,.mkv,.avi,.webm";
     const isVideo = tool.upload === "video";
-    $("sample").hidden = $("remember-option").hidden = !isVideo;
+    $("remember-option").hidden = !isVideo;
     if (!isVideo) input.value = "";
     $("upload-legend").textContent = tool.upload === "image" ? "Source image" : "Source video";
     $("parameters").replaceChildren(...(tool.fields || []).map(parameterControl));
@@ -374,7 +378,7 @@ async function showResponse(response) {
     const url = enableDownload(blob, filename, label);
     if (type.startsWith("image/")) showMedia(url, "img");
     else if (type.startsWith("video/")) showMedia(url, "video");
-    else showEmpty("File ready. Download the result to open its contents.");
+    else showEmpty("File ready", "Download the result to open its contents.");
 }
 
 async function showToolRecord(record) {
@@ -390,7 +394,7 @@ async function showToolRecord(record) {
     const resultUrl = enableDownload(blob, name, archive ? "ZIP" : "MP4");
     const video = archive ? (await bundleVideos(blob)).get("video_20s.mp4") : blob;
     if (!video) {
-        showEmpty("Download the archive to inspect the tracks.");
+        showEmpty("Archive ready", "Download the archive to inspect the tracks.");
         return;
     }
     showMedia(archive ? localMedia(video) : resultUrl, "video");
@@ -457,7 +461,7 @@ form.addEventListener("submit", async (event) => {
     setBusy(true);
     showError();
     resetResult();
-    showEmpty("Waiting for the API response.");
+    showEmpty("Processing", "Waiting for the API response.");
     $("elapsed").textContent = "00:00";
     showStatus("Processing request", null);
     const start = performance.now();
@@ -485,6 +489,7 @@ form.addEventListener("submit", async (event) => {
         showStatus("Complete", 100);
     } catch (error) {
         showStatus("Request failed", 0);
+        showEmpty("Request failed", "Check the error message and try again.");
         showError(error.message);
     } finally {
         clearInterval(timer);

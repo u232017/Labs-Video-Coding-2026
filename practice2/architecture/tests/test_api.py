@@ -103,12 +103,14 @@ def test_frontend_covers_the_api_post_routes(client):
 def test_shared_sample(client, tmp_path, video_upload, monkeypatch):
     monkeypatch.setenv("BIG_BUCK_BUNNY_PATH", str(tmp_path / "default.mp4"))
     assert client.get("/video/sample").status_code == 404
+    assert 'src="/ui/bunny.mp4"' in client.get("/ui/").text
+    preview = client.get("/ui/bunny.mp4")
+    assert preview.status_code == 200 and preview.headers["content-type"] == "video/mp4"
     sample = tmp_path / "BBB_1080p60_20s.mp4"
     sample.write_bytes(video_upload["video"][1])
     response = client.get("/video/sample")
     assert response.content == sample.read_bytes()
     assert response.headers["content-type"] == "video/mp4"
-    assert 'src="/video/sample"' in client.get("/ui/").text
 
 
 @pytest.mark.parametrize("route", [

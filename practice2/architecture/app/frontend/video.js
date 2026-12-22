@@ -6,7 +6,7 @@ $("video-panel").innerHTML = `
     <div id="placeholder" class="placeholder">
         <img src="monster.svg" width="58" height="58" alt="">
         <strong>No video loaded</strong>
-        <span>Choose a source or try the sample clip.</span>
+        <span>Upload a file to preview it here.</span>
     </div>
     <video id="player" controls playsinline preload="metadata" hidden></video>
     <video id="original" muted playsinline hidden></video>

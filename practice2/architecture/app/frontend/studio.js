@@ -35,34 +35,6 @@ function resetStudio() {
     player.playbackRate = 1;
 }
 
-async function loadSample() {
-    if (busy) return;
-    const previous = input.files[0];
-    $("sample").disabled = true;
-    $("sample").textContent = "Loading 20 s sample…";
-    try {
-        const response = await fetch("/video/sample");
-        if (!response.ok) throw new Error();
-        const file = new File([await response.blob()], "BBB_1080p60_20s.mp4", {type:"video/mp4"});
-        if (busy || input.files[0] !== previous) return;
-        const files = new DataTransfer();
-        files.items.add(file);
-        input.files = files.files;
-        selectFile(file);
-    } catch {
-        $("error").textContent = "Sample unavailable. Add BBB_1080p60_20s.mp4 to practice2/bbb_mp4 or choose a video.";
-        $("error").hidden = false;
-    } finally {
-        $("sample").disabled = busy;
-        $("sample").textContent = "Use Big Buck Bunny · 20 s";
-    }
-}
-$("sample").onclick = loadSample;
-document.addEventListener("DOMContentLoaded", () => {
-    const videoPage = $("conversion-form") || new URLSearchParams(location.search).get("category") === "video";
-    if (videoPage && !input.files.length && !new URLSearchParams(location.search).has("result")) loadSample();
-});
-
 function syncOriginal(force = false) {
     if (original.hidden || original.readyState === 0) return;
     if (force || Math.abs(original.currentTime - player.currentTime) > 0.08) {

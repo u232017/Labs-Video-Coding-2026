@@ -17,6 +17,8 @@ git clone https://github.com/u232017/Labs-Video-Coding-2026.git
 cd Labs-Video-Coding-2026
 ```
 
+Follow the [local web setup](#run-practice-2) to start Practice 2 and process your own video.
+
 ## Author
 
 **u232017**
@@ -95,6 +97,14 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 
 ### Run Practice 2
 
+**Bring your own video.** The web app starts without a video, but you need to supply an input file to run a conversion. A short MP4 with H.264 video is a good first test. The 20-second Big Buck Bunny clip is excluded from Git.
+
+1. Clone the repository using the [commands above](#usage) and open PowerShell in the repository root.
+2. Choose one setup below. Both serve the web interface and API on port 8000.
+3. Once the server is ready, follow [Convert your first video](#convert-your-first-video).
+
+#### Option A — Docker Desktop
+
 Start Docker Desktop and run these commands in PowerShell from the repository root. Check that port 8000 is free first. If you previously launched this lab as `s1_refactor`, stop that project before starting `practice2`. Changing the default name leaves existing containers running.
 
 ```powershell
@@ -105,15 +115,31 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 
 Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `practice2`. Only the API publishes a host port. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoints.
 
-### Run locally without Docker
+#### Option B — Python without Docker
 
 Install Python 3.12 and make sure `ffmpeg` and `ffprobe` are on your PATH. Stop the Docker API first if it occupies port 8000.
 
 ```powershell
-python -m pip install -r practice2/architecture/requirements.txt
+python --version
+ffmpeg -version
+ffprobe -version
+python -m venv "$env:USERPROFILE\venvs\video-coding"
+$python = "$env:USERPROFILE\venvs\video-coding\Scripts\python.exe"
+& $python -m pip install -r practice2/architecture/requirements.txt
 Remove-Item Env:FFMPEG_URL -ErrorAction SilentlyContinue
-python -m uvicorn practice2.architecture.app.main:app
+& $python -m uvicorn practice2.architecture.app.main:app --host 127.0.0.1 --port 8000
 ```
+
+Keep the terminal open. Wait for Uvicorn to report that startup is complete and check [server health](http://127.0.0.1:8000/health). Expect `{"status":"ok"}`. Press Ctrl+C in that terminal to stop the server.
+
+### Convert your first video
+
+1. Open the [Practice 2 workbench](http://127.0.0.1:8000/ui/practice2.html) in your browser. The [home page](http://127.0.0.1:8000/ui/) links to the other tools.
+2. Click **Upload a file** and select a local file, or drag it into the upload area. You can select a file from any folder.
+3. Select **VP9** and click **Convert video**. For the Python setup, this example requires FFmpeg with `libvpx-vp9` and, for audio, `libopus`.
+4. Wait for the conversion to finish, then play or download the WebM result.
+
+The home page plays a bundled 7-second preview. The processing tools start empty and only use the file you select.
 
 ### Image and color examples
 
