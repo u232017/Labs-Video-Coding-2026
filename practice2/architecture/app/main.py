@@ -1,4 +1,5 @@
 import json
+import re
 from time import monotonic
 from contextlib import contextmanager
 from functools import partial
@@ -795,18 +796,17 @@ def get_stream_asset(stream_id: UUID, asset: str):
             "Content-Disposition": f'attachment; filename="{asset}"',
         })
 
-    if "/" in asset or "\\" in asset:
-        raise HTTPException(404, "Stream asset not found")
+    if asset in {"master.m3u8", "encoding-ladder.zip"}:
+        target = directory / asset
+    else:
+        rendition, _, filename = asset.partition("/")
+        if rendition not in {f"{height}p" for _, height, _ in LADDER}:
+            raise HTTPException(404, "Stream asset not found")
+        if filename != "index.m3u8" and not re.fullmatch(r"seg[0-9]{3,}\.ts", filename):
+            raise HTTPException(404, "Stream asset not found")
+        target = directory / rendition / filename
 
-    allowed_named_assets = {"master.m3u8", "encoding-ladder.zip"}
-    if asset not in allowed_named_assets and not asset.endswith(".ts"):
-        raise HTTPException(404, "Stream asset not found")
-
-    safe_name = Path(asset).name
-    if safe_name != asset or safe_name in {"", ".", ".."}:
-        raise HTTPException(404, "Stream asset not found")
-
-    target = (directory / safe_name).resolve()
+    target = target.resolve()
     if not target.is_relative_to(directory):
         raise HTTPException(404, "Stream asset not found")
 
