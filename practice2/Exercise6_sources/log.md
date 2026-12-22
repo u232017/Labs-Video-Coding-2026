@@ -16,6 +16,10 @@ The image test used a 32 × 24 PNG and confirmed a 32 × 24 PNG response; the or
 
 Manual FFprobe check of the sepia WebM reported `codec_name=vp8`, `width=64`, `height=48` and `duration=1.000000`. Generated media remained in temporary directories.
 
+## UI follow-up
+
+Added a dedicated **Color effects** processing mode with separate effect and output-codec controls; Codec converter no longer includes effects. The mode is stored with browser history records and restored with its selected values. The focused frontend/API checks pass (12 tests).
+
 ## Full suite
 
 The complete Practice 2 suite reported 83 passed and 2 failed (85.37% coverage, above the 70% threshold). Both failures were the existing `test_stream_ladder_serves_hls_and_mp4_bundle` cases: requests for nested rendition playlists returned HTTP 404. The HLS stream route and asset-serving route were not changed for this task.

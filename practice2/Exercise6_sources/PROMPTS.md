@@ -213,3 +213,11 @@ The browser test with BBB recorded 6.419 seconds of encoding and 91.72 VMAF. Thi
 Added `/image/color-effects` for PNG or JPEG uploads and `/video/color-effects` for full-video processing. The Practice 2 workbench applies the selected effect while using the selected codec/container; the Video resolution tool can combine an effect with its requested dimensions. Unsupported effect values return HTTP 422. Swagger and the root README include image and video examples.
 
 The focused checks and FFprobe measurements are recorded in the [color effects verification log](log.md#color-effects).
+
+## Follow-up | Make color effects a separate processing mode
+
+> lo de lo videos queria era que lo puesieras como un nuevo processing mode no integrado en el cambio de codec
+
+**Assistant**
+
+Added **Color effects** as its own Practice 2 processing mode, separate from **Codec converter** and **Encoding ladder**. Its own controls select the effect and output codec, and saved results restore that mode and its settings. The codec converter no longer shows color-effect controls or calls the effects endpoint.

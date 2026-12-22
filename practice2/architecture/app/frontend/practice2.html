@@ -49,6 +49,7 @@
                         <legend>Processing mode</legend>
                         <div class="mode-switch">
                             <label><input type="radio" name="mode" value="codec" checked> Codec converter</label>
+                            <label><input type="radio" name="mode" value="effects"> Color effects</label>
                             <label><input type="radio" name="mode" value="ladder"> Encoding ladder</label>
                         </div>
                     </fieldset>
@@ -65,8 +66,13 @@
                             <input id="speedrun" type="checkbox"> Make it Speedrun
                             <small>SVT-AV1 · MP4 · AAC</small>
                         </label>
+                        <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
+                    </fieldset>
+
+                    <fieldset id="effect-controls" hidden>
+                        <legend>Color effect output</legend>
                         <label class="form-field" for="color-effect">
-                            <span>Color effect</span>
+                            <span>Effect</span>
                             <select id="color-effect">
                                 <option value="original">Original</option>
                                 <option value="sepia">Sepia</option>
@@ -74,7 +80,16 @@
                                 <option value="negative">Negative</option>
                             </select>
                         </label>
-                        <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
+                        <label class="form-field" for="effect-codec">
+                            <span>Output codec</span>
+                            <select id="effect-codec">
+                                <option value="VP8">VP8 · WebM</option>
+                                <option value="VP9">VP9 · WebM</option>
+                                <option value="H.265">H.265 · MP4</option>
+                                <option value="AV1">AV1 · WebM</option>
+                                <option value="AV1 Speedrun">AV1 Speedrun · MP4</option>
+                            </select>
+                        </label>
                     </fieldset>
 
                     <div class="ladder-settings" id="ladder-controls" hidden>

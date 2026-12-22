@@ -19,13 +19,16 @@ function selectedCodec() {
 function updateMode() {
     const speedrun = selectedCodec() === "AV1 Speedrun";
     $("av1-format").textContent = speedrun ? "MP4 · AAC" : "WebM · Opus";
-    const ladder = selectedMode() === "ladder";
-    $("codec-controls").hidden = ladder;
+    const mode = selectedMode();
+    const ladder = mode === "ladder";
+    $("codec-controls").hidden = mode !== "codec";
+    $("effect-controls").hidden = mode !== "effects";
     $("ladder-controls").hidden = !ladder;
     const stream = $("ladder-output").value === "stream";
     $("submit-button").firstChild.textContent = ladder
         ? (stream ? "Create adaptive stream " : "Create MP4 bundle ")
-        : speedrun ? "Run AV1 Speedrun " : "Convert video ";
+        : mode === "effects" ? "Apply color effect "
+            : speedrun ? "Run AV1 Speedrun " : "Convert video ";
 }
 
 function setBusy(value) {
@@ -230,14 +233,14 @@ form.addEventListener("submit", async (event) => {
     if (busy || !sourceFile) return;
 
     const mode = selectedMode();
-    const codec = selectedCodec();
-    const effect = $("color-effect").value;
     const stream = $("ladder-output").value === "stream";
+    const codec = mode === "effects" ? $("effect-codec").value : selectedCodec();
+    const effect = $("color-effect").value;
     const url = mode === "ladder"
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")
-        : effect === "original"
-            ? "/video/codec-convert?codec=" + encodeURIComponent(codec)
-            : "/video/color-effects?codec=" + encodeURIComponent(codec) + "&effect=" + encodeURIComponent(effect);
+        : mode === "effects"
+            ? "/video/color-effects?codec=" + encodeURIComponent(codec) + "&effect=" + encodeURIComponent(effect)
+            : "/video/codec-convert?codec=" + encodeURIComponent(codec);
     selectFile(sourceFile);
     setBusy(true);
     try {
@@ -246,7 +249,12 @@ form.addEventListener("submit", async (event) => {
         const record = {
             id: Date.now(), source: sourceFile, metrics: response.metrics,
             name: response.disposition.match(/filename="([^"]+)"/)?.[1] || "encoding-ladder.zip",
-            type: mode === "codec" ? codec : isStream ? "HLS" : "ZIP",
+            type: mode === "codec" ? codec
+                : mode === "effects" ? $("color-effect").selectedOptions[0].textContent + " · " + codec
+                    : isStream ? "HLS" : "ZIP",
+            mode: mode === "effects" ? "effects" : undefined,
+            effect: mode === "effects" ? effect : undefined,
+            codec: mode === "effects" ? codec : undefined,
             stream: isStream ? JSON.parse(await response.blob.text()) : null,
             blob: isStream ? null : response.blob,
         };

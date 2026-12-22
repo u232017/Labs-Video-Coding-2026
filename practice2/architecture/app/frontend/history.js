@@ -88,7 +88,13 @@ async function restoreHistory() {
         if (record.type === "HLS" || record.type === "ZIP") {
             form.querySelector('[value="ladder"]').checked = true;
             $("ladder-output").value = record.stream ? "stream" : "zip";
-        } else form.querySelector('[value="' + record.type + '"]').checked = true;
+        } else if (record.mode === "effects") {
+            form.querySelector('[value="effects"]').checked = true;
+            $("color-effect").value = record.effect;
+            $("effect-codec").value = record.codec;
+        } else {
+            form.querySelector('[value="' + record.type + '"]').checked = true;
+        }
         updateMode();
         displayResult(record);
         updateProgress("Saved result", 100);

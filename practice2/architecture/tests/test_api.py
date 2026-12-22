@@ -80,7 +80,10 @@ def test_frontend_is_served_with_its_assets(client):
     assert "practice2.html" in page.text
     workbench = client.get("/ui/practice2.html")
     assert workbench.status_code == 200 and "Video workbench" in workbench.text
+    assert 'value="effects"> Color effects' in workbench.text
+    assert 'id="effect-controls" hidden' in workbench.text
     assert 'id="color-effect"' in workbench.text
+    assert 'id="effect-codec"' in workbench.text
     for effect in ("original", "sepia", "black-and-white", "negative"):
         assert f'value="{effect}"' in workbench.text
     assert client.get("/ui/tools.html?category=video").status_code == 200
@@ -92,6 +95,7 @@ def test_frontend_covers_the_api_post_routes(client):
     schema = client.get("/openapi.json").json()["paths"]
     previous_tools = client.get("/ui/tools.js").text
     workbench = client.get("/ui/app.js").text
+    history = client.get("/ui/history.js").text
     paths = {
         path for path, methods in schema.items()
         if "post" in methods and "AI Check" not in methods["post"].get("tags", [])
@@ -101,6 +105,8 @@ def test_frontend_covers_the_api_post_routes(client):
     assert previous_paths == paths - practice_paths
     for path in practice_paths:
         assert path in workbench
+    assert '/video/color-effects?codec=' in workbench
+    assert 'record.mode === "effects"' in history
 
 
 def test_shared_sample(client, tmp_path, video_upload, monkeypatch):
