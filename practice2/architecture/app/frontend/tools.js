@@ -24,7 +24,7 @@ const categories = {
     },
     images: {
         title: "Images",
-        description: "Resize images, change sampling and compare image compression.",
+        description: "Resize and apply color effects to images, change sampling and compare image compression.",
         tools: [
             {
                 path: "/image/resize", title: "Resize image", exercise: "Practice 1 · Exercise 4",
@@ -35,6 +35,9 @@ const categories = {
                     { name: "algorithm", label: "Scaling algorithm", choices: [
                         ["", "Default"], "bilinear", "bicubic", "lanczos", "neighbor",
                     ], value: "" },
+                    { name: "effect", label: "Color effect", choices: [
+                        ["original", "Original"], "sepia", ["black-and-white", "Black and white"], "negative",
+                    ], value: "original" },
                 ],
             },
             {
@@ -73,6 +76,9 @@ const categories = {
                 fields: [
                     { name: "resolution", label: "Resolution", choices: ["160x90", "320x180", "426x240", "640x360", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160"], value: "640x360" },
                     { name: "bitrate", label: "Target bitrate (kb/s)", type: "number", min: 1, max: 100000, hint: "Leave blank for automatic quality." },
+                    { name: "effect", label: "Color effect", choices: [
+                        ["original", "Original"], "sepia", ["black-and-white", "Black and white"], "negative",
+                    ], value: "original" },
                 ],
             },
             {

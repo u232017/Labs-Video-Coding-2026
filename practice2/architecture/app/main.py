@@ -22,6 +22,7 @@ from pydantic import BaseModel, FiniteFloat
 from starlette.background import BackgroundTask
 
 from ..services.color.colorTranslator import ColorTranslator
+from ..services.color.effects import COLOR_EFFECTS
 from ..services.images.image_chroma import change_chroma_sampling
 from ..services.images.image_codec_comparison import compare_codecs
 from ..services.images.image_resize import image_resize
@@ -52,6 +53,7 @@ VideoResolution = Literal[
     "160x90", "320x180", "426x240", "640x360", "854x480",
     "1280x720", "1920x1080", "2560x1440", "3840x2160",
 ]
+ColorEffect = Literal["original", "sepia", "black-and-white", "negative"]
 image_processing_slots = BoundedSemaphore(2)
 video_progress = {}
 video_progress_lock = Lock()
@@ -117,7 +119,7 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
         try:
             response = httpx.post(
                 f"{worker_url}{route}",
-                params=params,
+                params={name: value for name, value in params.items() if value is not None},
                 files={"image": ("input.png", image.getvalue(), "image/png")},
                 timeout=60,
                 trust_env=False,
@@ -138,22 +140,28 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
 )
 def resize_image(
     image: UploadFile,
-    factor: Literal["2", "4", "8"],
+    factor: Literal["2", "4", "8"] | None = None,
     algorithm: Literal["", "bilinear", "bicubic", "lanczos", "neighbor"] = "",
+    effect: ColorEffect = Query(
+        "original",
+        description=f"Color effect: {', '.join(COLOR_EFFECTS)}.",
+    ),
 ):
     pixels = read_image(image)
-    if min(pixels.size) < int(factor):
+    if factor is not None and min(pixels.size) < int(factor):
         raise HTTPException(422, "Unsupported image dimensions")
 
     if worker_url := getenv("FFMPEG_URL"):
-        return request_ffmpeg(worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm)
+        return request_ffmpeg(
+            worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm, effect=effect,
+        )
 
     with TemporaryDirectory() as directory:
         source = Path(directory) / "input.png"
         output = Path(directory) / "output.jpg"
         pixels.save(source)
         try:
-            image_resize(int(factor), source, algorithm, output=output)
+            image_resize(int(factor) if factor is not None else None, source, algorithm, output=output, effect=effect)
         except subprocess.CalledProcessError as error:
             raise HTTPException(500, "FFmpeg could not resize the image") from error
         return Response(output.read_bytes(), media_type="image/jpeg")
@@ -250,6 +258,10 @@ def video_resolution(
     resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
     video: UploadFile | None = None,
     bitrate: int | None = Query(None, ge=1, le=100_000, description="Target video bitrate in kb/s (e.g. 2800). Leave blank for automatic quality."),
+    effect: ColorEffect = Query(
+        "original",
+        description=f"Color effect: {', '.join(COLOR_EFFECTS)}.",
+    ),
     width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
     height: int | None = Query(None, ge=2, le=2160, multiple_of=2, include_in_schema=False),
 ):
@@ -290,7 +302,10 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / internal_filename
-            resize = partial(resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
+            resize = partial(
+                resize_video, source, converted, width, height,
+                copy_audio=video is None, bitrate=bitrate, effect=effect,
+            )
             headers = process_video_tool(source, converted, resize, progress_id, quality=quality)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:

@@ -135,6 +135,9 @@ curl.exe -fsS "$apiUrl/health"
 # POST /image/resize
 curl.exe -fsS -F "image=@$sampleImage" --output resized.jpg "$apiUrl/image/resize?factor=2&algorithm=lanczos"
 
+# POST /image/resize with an effect (factor is optional when no resize is needed)
+curl.exe -fsS -F "image=@$sampleImage" --output sepia.jpg "$apiUrl/image/resize?effect=sepia"
+
 # POST /images/resize (compatibility alias)
 curl.exe -fsS -F "image=@$sampleImage" --output resized-alias.jpg "$apiUrl/images/resize?factor=2"
 
@@ -159,12 +162,15 @@ $video = "practice2/bbb_mp4/BigBuckBunny_320x180.mp4"
 curl.exe -fsS -F "video=@$video" "$apiUrl/video/metadata"
 curl.exe -fsS -F "video=@$video" "$apiUrl/video/tracks"
 curl.exe -fsS -F "video=@$video" --output resized.mp4 "$apiUrl/video/resolution?resolution=640x360"
+curl.exe -fsS -F "video=@$video" --output negative.mp4 "$apiUrl/video/resolution?resolution=640x360&effect=negative"
 curl.exe -fsS -F "video=@$video" --output original.json "$apiUrl/video/gop"
 curl.exe -fsS -F "video=@$video" --output encoded.json "$apiUrl/video/gop?g=48&bf=2"
 curl.exe -fsS -F "video=@$video" --output converted.webm "$apiUrl/video/codec-convert?codec=VP9"
 ```
 
 Compare `sequence` and `frames` in the two JSON files. The first request inspects the original video. The second re-encodes it with H.264, a maximum GOP length of 48 frames and up to two consecutive B-frames.
+
+The `effect` parameter accepts `original` (the default), `sepia`, `black-and-white` or `negative` for both `/image/resize` and `/video/resolution`. An unsupported value returns HTTP 422. Effects can be combined with the image `factor` or video `resolution` parameter.
 
 ### Tests and shutdown
 

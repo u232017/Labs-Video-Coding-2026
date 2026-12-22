@@ -37,6 +37,13 @@ def image_upload():
     return {"image": ("source.png", source.getvalue(), "image/png")}
 
 
+@pytest.fixture
+def flat_image_upload():
+    source = BytesIO()
+    Image.new("RGB", (32, 24), (60, 110, 190)).save(source, format="PNG")
+    return {"image": ("source.png", source.getvalue(), "image/png")}
+
+
 @pytest.fixture(scope="module")
 def video_upload(tmp_path_factory):
     clip = tmp_path_factory.mktemp("video") / "clip.mp4"
@@ -49,6 +56,19 @@ def video_upload(tmp_path_factory):
         check=True, capture_output=True, timeout=30,
     )
     return {"video": ("clip.mp4", clip.read_bytes(), "video/mp4")}
+
+
+@pytest.fixture(scope="module")
+def color_video_upload(tmp_path_factory):
+    clip = tmp_path_factory.mktemp("color-video") / "red.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=4:d=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    return {"video": ("red.mp4", clip.read_bytes(), "video/mp4")}
 
 
 # Health and documentation
@@ -227,6 +247,37 @@ def test_resize_returns_jpeg_from_ffmpeg(client, image_upload, route):
         assert image.size == (16, 12)
 
 
+@pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
+def test_image_color_effects(client, flat_image_upload, effect):
+    response = client.post("/image/resize", params={"effect": effect}, files=flat_image_upload)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(response.content)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (32, 24)
+        red, green, blue = np.asarray(image).mean(axis=(0, 1))
+
+    if effect == "original":
+        assert [red, green, blue] == pytest.approx([60, 110, 190], abs=8)
+    elif effect == "sepia":
+        assert [red, green, blue] == pytest.approx([144, 128, 100], abs=12)
+    elif effect == "black-and-white":
+        assert max(red, green, blue) - min(red, green, blue) <= 5
+    else:
+        assert [red, green, blue] == pytest.approx([195, 145, 65], abs=12)
+
+
+def test_image_effect_combines_with_resizing(client, flat_image_upload):
+    response = client.post(
+        "/image/resize", params={"factor": 2, "effect": "sepia"}, files=flat_image_upload,
+    )
+    assert response.status_code == 200
+    with Image.open(BytesIO(response.content)) as image:
+        assert image.size == (16, 12)
+        red, green, blue = np.asarray(image).mean(axis=(0, 1))
+    assert red > green > blue
+
+
 @pytest.mark.parametrize(("sampling", "ratio"), [
     ("4:4:4", (1, 1)),
     ("4:2:2", (2, 1)),
@@ -312,6 +363,7 @@ def test_image_processing_capacity(client, image_upload, monkeypatch):
 
 @pytest.mark.parametrize(("route", "params"), [
     ("/image/resize", {"factor": 3}),
+    ("/image/resize", {"effect": "cartoon"}),
     ("/image/chroma", {"sampling": "4:1:1"}),
     ("/jpeg/encode", {"quality": 0}),
     ("/image/compare-codecs", {"target_size_bytes": 0}),
@@ -349,6 +401,46 @@ def test_resolution_bitrate(client, video_upload, tmp_path, monkeypatch):
     for invalid in (0, 100001):
         params["bitrate"] = invalid
         assert client.post("/video/resolution", params=params, files=video_upload).status_code == 422
+
+
+@pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
+def test_video_color_effects_process_every_frame(client, color_video_upload, tmp_path, effect):
+    output = tmp_path / "effect.mp4"
+    response = client.post(
+        "/video/resolution", params={"resolution": "320x180", "effect": effect}, files=color_video_upload,
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "video/mp4"
+    output.write_bytes(response.content)
+
+    metadata = main.read_video_metadata(output)
+    assert (metadata["width"], metadata["height"]) == (320, 180)
+    decoded = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(output), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        check=True, capture_output=True, timeout=30,
+    )
+    frames = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(-1, 180, 320, 3)
+    samples = frames[:, 90, 160].astype(float)
+    assert len(samples) >= 4
+
+    if effect == "original":
+        assert np.all(samples[:, 0] > samples[:, 1] + 150)
+    elif effect == "sepia":
+        assert np.all(samples[:, 0] > samples[:, 1])
+        assert np.all(samples[:, 1] > samples[:, 2])
+    elif effect == "black-and-white":
+        assert np.all(np.ptp(samples, axis=1) <= 5)
+    else:
+        assert np.all(samples[:, 1] > samples[:, 0] + 150)
+        assert np.all(samples[:, 2] > samples[:, 0] + 150)
+
+
+def test_video_rejects_unsupported_color_effect(client, color_video_upload):
+    response = client.post(
+        "/video/resolution", params={"effect": "cartoon"}, files=color_video_upload,
+    )
+    assert response.status_code == 422
+    assert "black-and-white" in response.text
 
 
 def test_encoding_ladder(client, tmp_path):
