@@ -145,7 +145,7 @@ def test_tracked_video_tools(client, video_upload, tmp_path, monkeypatch, route)
 
 
 @pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
-def test_video_color_effects_cover_full_video_with_fixed_output(client, tmp_path, effect):
+def test_video_color_effects_keep_input_codec_and_container(client, tmp_path, effect):
     source = tmp_path / "source.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=2:d=1",
@@ -157,13 +157,13 @@ def test_video_color_effects_cover_full_video_with_fixed_output(client, tmp_path
         files={"video": (source.name, source.read_bytes(), "video/mp4")},
     )
     assert response.status_code == 200, response.text
-    assert response.headers["content-type"] == "video/webm"
-    output = tmp_path / f"{effect}.webm"
+    assert response.headers["content-type"] == "video/mp4"
+    output = tmp_path / f"{effect}.mp4"
     output.write_bytes(response.content)
     metadata = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
     ]))["streams"][0]
-    assert metadata["codec_name"] == "vp8"
+    assert metadata["codec_name"] == "h264"
     assert (metadata["width"], metadata["height"]) == (64, 48)
     frames = subprocess.check_output([
         "ffmpeg", "-v", "error", "-i", str(output),
@@ -180,6 +180,28 @@ def test_video_color_effects_cover_full_video_with_fixed_output(client, tmp_path
             assert red > green > blue
         elif effect == "original":
             assert red > green * 2 and red > blue * 2
+
+
+def test_video_color_effects_keep_webm_vp8_input(client, tmp_path):
+    source = tmp_path / "source.webm"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=2:d=1",
+         "-c:v", "libvpx", "-deadline", "good", "-cpu-used", "5", "-b:v", "2M",
+         "-pix_fmt", "yuv420p", str(source)],
+        check=True, timeout=30,
+    )
+    response = client.post(
+        "/video/color-effects", params={"effect": "sepia"},
+        files={"video": (source.name, source.read_bytes(), "video/webm")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "video/webm"
+    output = tmp_path / "effect.webm"
+    output.write_bytes(response.content)
+    metadata = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
+    ]))["streams"][0]
+    assert metadata["codec_name"] == "vp8"
 
 
 def test_video_resolution_can_apply_effect_without_changing_requested_size(client, video_upload, tmp_path):

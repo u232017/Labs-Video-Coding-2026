@@ -228,4 +228,4 @@ Added **Color effects** as its own Practice 2 processing mode, separate from **C
 
 **Assistant**
 
-The three processing modes now share one row. **Color effects** only asks for the effect; it returns a fixed VP8/WebM output and no longer exposes codec selection in the interface or API. History restores the selected effect without a codec setting.
+The three processing modes now share one row. **Color effects** only asks for the effect and processes the uploaded video, keeping its container and video codec where supported. It does not expose a codec choice. History restores the selected effect.

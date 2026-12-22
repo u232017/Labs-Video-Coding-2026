@@ -22,7 +22,7 @@ Added a dedicated **Color effects** processing mode with separate effect and out
 
 ## UI clarification
 
-The three processing modes are displayed in one row. Color effects no longer offers or accepts codec selection; it always returns VP8/WebM, while the effect selection remains restorable from browser history. The focused checks cover the three-column CSS rule, the absence of a codec control and API parameter, and all four effects with the fixed output.
+The three processing modes are displayed in one row. Color effects no longer offers or accepts codec selection; it applies the effect to the uploaded video and retains its container and codec when supported. The effect selection remains restorable from browser history. The focused checks cover the three-column CSS rule, the absence of a codec control and API parameter, and all four effects while preserving H.264/MP4 input.
 
 Command:
 
@@ -33,7 +33,7 @@ docker build -t practice2-api-test -f Dockerfile.api .
 docker run --rm practice2-api-test python -m pytest --no-cov -q practice2/architecture/tests/test_api.py -k 'frontend_is_served_with_its_assets or frontend_covers_the_api_post_routes or video_color_effects or color_effects_reject_unsupported'
 ```
 
-Result: 7 passed. Python and JavaScript syntax checks also passed.
+Result: 8 passed. The video tests verified H.264/MP4 and VP8/WebM inputs retain their original format. Python and JavaScript syntax checks also passed.
 
 ## Full suite
 

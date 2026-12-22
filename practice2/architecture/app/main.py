@@ -29,7 +29,7 @@ from ..services.images.image_resize import image_resize
 from ..services.compression.mini_jpeg import encode_jpeg
 from ..services.videos.video_audio_tracks import package_audio_tracks
 from ..services.videos.video_chroma import change_video_chroma_sampling
-from ..services.videos.video_codec_convert import VideoCodec, convert_video, measure_quality
+from ..services.videos.video_codec_convert import VideoCodec, apply_video_effect, convert_video, measure_quality
 from ..services.videos.video_histogram import render_yuv_histogram
 from ..services.videos.video_gop import encode_video_gop, read_video_gop
 from ..services.videos.video_hls import build_stream_ladder
@@ -664,15 +664,20 @@ def video_color_effect(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
     quality: bool = Header(False, alias="X-Measure-VMAF"),
 ):
-    """Apply the effect to every frame and return a VP8 WebM at the source resolution.
+    """Apply the effect to every frame, retaining the input container and video codec where supported.
 
-    Example: `curl -X POST 'http://localhost:8000/video/color-effects?effect=sepia' -F 'video=@clip.mp4' -o sepia.webm`.
+    Example: `curl -X POST 'http://localhost:8000/video/color-effects?effect=sepia' -F 'video=@clip.mp4' -o color_effect.mp4`.
     For images, use `POST /image/color-effects?effect=sepia` with the multipart field `image`.
     """
     if quality and progress_id is None:
         progress_id = uuid4()
     return video_download(
-        video, partial(convert_video, codec="VP8", effect=effect, quality=quality), progress_id=progress_id,
+        video,
+        partial(
+            apply_video_effect, effect=effect,
+            output_suffix=Path(video.filename or "").suffix, quality=quality,
+        ),
+        progress_id=progress_id,
     )
 
 

@@ -19,6 +19,17 @@ ENCODERS = {
     "AV1 Speedrun": ["libsvtav1", "-preset", "11", "-crf", "38", "-svtav1-params", "fast-decode=1"],
     "AV1": ["libaom-av1", "-cpu-used", "8", "-crf", "32", "-b:v", "0"],
 }
+SOURCE_ENCODERS = {
+    "h264": ["libx264", "-preset", "fast", "-crf", "23"],
+    "hevc": ["libx265", "-preset", "fast", "-crf", "26"],
+    "vp8": ENCODERS["VP8"],
+    "vp9": ENCODERS["VP9"],
+    "av1": ENCODERS["AV1"],
+    "mpeg4": ["mpeg4", "-q:v", "5"],
+    "mpeg2video": ["mpeg2video", "-q:v", "3"],
+    "mjpeg": ["mjpeg", "-q:v", "3"],
+    "prores": ["prores_ks", "-profile:v", "3"],
+}
 
 
 def _video_bitrate(path, stream, duration):
@@ -116,4 +127,45 @@ def convert_video(source, directory, codec: VideoCodec, *, effect: ColorEffect =
                 progress.metrics["vmaf"] = measure_quality(source, output, progress)
     finally:
         encoded.unlink(missing_ok=True)
+    return output
+
+
+def apply_video_effect(source, directory, effect: ColorEffect, *, output_suffix=".mp4", progress=None, quality=False):
+    source_info = probe_metadata(source, "-select_streams", "V:0", "-show_entries", "stream=codec_name")
+    if not source_info.get("streams"):
+        raise ValueError("No video stream found")
+    source_codec = source_info["streams"][0]["codec_name"]
+    encoder = SOURCE_ENCODERS.get(source_codec, ["libx264", "-preset", "fast", "-crf", "23"])
+    suffix = output_suffix.lower()
+    if suffix not in {".avi", ".mkv", ".mov", ".mp4", ".webm"}:
+        suffix = ".mp4"
+    output = directory / f"color_effect{suffix}"
+    effect_filter = VIDEO_EFFECT_FILTERS[effect]
+    filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+    if effect_filter:
+        filters.insert(0, effect_filter)
+    start = monotonic()
+    run_media(
+        [
+            "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+            *(["-progress", str(progress)] if progress is not None else []),
+            "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
+            "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
+            "-vf", ",".join(filters), "-pix_fmt", "yuv420p",
+            "-c:v", *encoder, "-threads:v", "4", "-c:a", "copy", str(output),
+        ],
+        progress=progress, timeout=300,
+    )
+    if progress is not None:
+        info = probe_metadata(output, "-show_streams", "-show_format")
+        video = next(stream for stream in info["streams"] if stream["codec_type"] == "video")
+        duration = float(video.get("duration") or info["format"]["duration"])
+        frame_rate = video["avg_frame_rate"]
+        fps = float(Fraction(frame_rate if frame_rate != "0/0" else video["r_frame_rate"]))
+        progress.metrics.update(
+            width=video["width"], height=video["height"], fps=fps,
+            bitrate=_video_bitrate(output, video, duration), seconds=round(monotonic() - start, 3),
+        )
+        if quality:
+            progress.metrics["vmaf"] = measure_quality(source, output, progress)
     return output
