@@ -53,6 +53,7 @@ VideoResolution = Literal[
     "160x90", "320x180", "426x240", "640x360", "854x480",
     "1280x720", "1920x1080", "2560x1440", "3840x2160",
 ]
+VideoEffect = Literal["original", "sepia", "black-and-white", "negative"]
 image_processing_slots = BoundedSemaphore(2)
 video_progress = {}
 video_progress_lock = Lock()
@@ -249,6 +250,10 @@ def video_resolution(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id", include_in_schema=False),
     quality: bool = Header(False, alias="X-Measure-VMAF", include_in_schema=False),
     resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
+    effect: VideoEffect = Query(
+        "original",
+        description="Effect applied to every frame: original, sepia, black-and-white or negative.",
+    ),
     video: UploadFile | None = None,
     bitrate: int | None = Query(None, ge=1, le=100_000, description="Target video bitrate in kb/s (e.g. 2800). Leave blank for automatic quality."),
     width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
@@ -291,7 +296,10 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / internal_filename
-            resize = partial(resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
+            resize = partial(
+                resize_video, source, converted, width, height,
+                copy_audio=video is None, bitrate=bitrate, effect=effect,
+            )
             headers = process_video_tool(source, converted, resize, progress_id, quality=quality)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:

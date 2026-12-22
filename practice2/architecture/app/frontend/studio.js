@@ -261,7 +261,7 @@ function displayResult(record) {
     } else if (record.type === "ZIP") {
         showBundleResult(record.blob);
     } else {
-        playCodecResult(record.blob,record.name,record.type);
+        playCodecResult(record.blob,record.name,record.label || record.type);
         showMetrics(record);
     }
     displayed = record;

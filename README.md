@@ -82,7 +82,7 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 | `/jpeg/encode` | API | Mini-JPEG size estimate and grayscale PSNR |
 | `/image/resize`, `/image/chroma` | Worker | Resized or subsampled JPEG |
 | `/image/compare-codecs` | Worker | JPEG and JPEG 2000 comparison for a byte budget |
-| `/video/resolution` | API | Resized MP4, also saved in `practice2/video_outputs/` |
+| `/video/resolution` | API | Resized MP4 with optional original, sepia, black-and-white or negative color effect; also saved in `practice2/video_outputs/` |
 | `/video/chroma` | Worker | MP4 with the selected chroma sampling |
 | `/video/metadata` | Worker | First video stream metadata |
 | `/video/audio-tracks` | API | ZIP with a 20-second MP4 containing AAC, MP3 and AC-3 tracks, plus an FFprobe report |
@@ -159,6 +159,7 @@ $video = "practice2/bbb_mp4/BigBuckBunny_320x180.mp4"
 curl.exe -fsS -F "video=@$video" "$apiUrl/video/metadata"
 curl.exe -fsS -F "video=@$video" "$apiUrl/video/tracks"
 curl.exe -fsS -F "video=@$video" --output resized.mp4 "$apiUrl/video/resolution?resolution=640x360"
+curl.exe -fsS -F "video=@$video" --output sepia.mp4 "$apiUrl/video/resolution?resolution=640x360&effect=sepia"
 curl.exe -fsS -F "video=@$video" --output original.json "$apiUrl/video/gop"
 curl.exe -fsS -F "video=@$video" --output encoded.json "$apiUrl/video/gop?g=48&bf=2"
 curl.exe -fsS -F "video=@$video" --output converted.webm "$apiUrl/video/codec-convert?codec=VP9"

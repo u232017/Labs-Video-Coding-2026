@@ -27,7 +27,7 @@
         <div class="page-title">
             <p class="breadcrumb"><a href="/ui/">All workspaces</a><span aria-hidden="true">/</span> Practice 2</p>
             <h1>Video workbench</h1>
-            <p>Transcode a video or create an adaptive HLS stream.</p>
+            <p>Apply color effects, transcode a video or create an adaptive HLS stream.</p>
         </div>
 
         <div class="workspace">
@@ -50,6 +50,7 @@
                         <div class="mode-switch">
                             <label><input type="radio" name="mode" value="codec" checked> Codec converter</label>
                             <label><input type="radio" name="mode" value="ladder"> Encoding ladder</label>
+                            <label><input type="radio" name="mode" value="effects"> Color effects</label>
                         </div>
                     </fieldset>
 
@@ -66,6 +67,33 @@
                             <small>SVT-AV1 · MP4 · AAC</small>
                         </label>
                         <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
+                    </fieldset>
+
+                    <fieldset id="effect-controls" hidden>
+                        <legend>Color effect</legend>
+                        <label class="form-field" for="effect">
+                            <span>Effect</span>
+                            <select id="effect">
+                                <option value="original">Original (no effect)</option>
+                                <option value="sepia">Sepia</option>
+                                <option value="black-and-white">Black and white</option>
+                                <option value="negative">Negative</option>
+                            </select>
+                        </label>
+                        <label class="form-field" for="effect-resolution">
+                            <span>Output resolution</span>
+                            <select id="effect-resolution">
+                                <option value="160x90">160 × 90</option>
+                                <option value="320x180">320 × 180</option>
+                                <option value="426x240">426 × 240</option>
+                                <option value="640x360" selected>640 × 360</option>
+                                <option value="854x480">854 × 480</option>
+                                <option value="1280x720">1280 × 720</option>
+                                <option value="1920x1080">1920 × 1080</option>
+                                <option value="2560x1440">2560 × 1440</option>
+                                <option value="3840x2160">3840 × 2160</option>
+                            </select>
+                        </label>
                     </fieldset>
 
                     <div class="ladder-settings" id="ladder-controls" hidden>

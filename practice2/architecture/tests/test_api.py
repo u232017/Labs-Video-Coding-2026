@@ -98,6 +98,8 @@ def test_frontend_covers_the_api_post_routes(client):
     assert previous_paths == paths - practice_paths
     for path in practice_paths:
         assert path in workbench
+    assert 'value="effects"' in client.get("/ui/practice2.html").text
+    assert '"/video/resolution?"' in workbench
 
 
 def test_shared_sample(client, tmp_path, video_upload, monkeypatch):
@@ -360,6 +362,56 @@ def test_resolution_bitrate(client, video_upload, tmp_path, monkeypatch):
     for invalid in (0, 100001):
         params["bitrate"] = invalid
         assert client.post("/video/resolution", params=params, files=video_upload).status_code == 422
+
+
+@pytest.mark.parametrize(("effect", "filter_name"), [
+    ("original", "scale="),
+    ("sepia", "colorchannelmixer="),
+    ("black-and-white", "hue=s=0"),
+    ("negative", "negate"),
+])
+def test_resolution_color_effects(client, video_upload, tmp_path, monkeypatch, effect, filter_name):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    with patch.object(subprocess, "run", wraps=subprocess.run) as run:
+        result = client.post(
+            "/video/resolution", params={"resolution": "160x90", "effect": effect},
+            files=video_upload,
+        )
+    assert result.status_code == 200
+    command = run.call_args.args[0]
+    assert filter_name in command[command.index("-vf") + 1]
+    output = tmp_path / "output.mp4"
+    output.write_bytes(result.content)
+    probe = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=codec_name,width,height", "-of", "json", str(output),
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    stream = json.loads(probe.stdout)["streams"][0]
+    assert stream == {"codec_name": "h264", "width": 160, "height": 90}
+    assert result.headers["content-type"] == "video/mp4"
+    assert result.content
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(output), "-frames:v", "1", "-f", "null", "-"],
+        check=True, capture_output=True, timeout=30,
+    )
+
+
+def test_resolution_defaults_to_original_effect(client, video_upload, tmp_path, monkeypatch):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    with patch.object(main, "resize_video", wraps=main.resize_video) as resize:
+        result = client.post("/video/resolution", files=video_upload)
+    assert result.status_code == 200
+    assert resize.call_args.kwargs["effect"] == "original"
+
+
+def test_resolution_rejects_unknown_color_effect(client, video_upload):
+    result = client.post(
+        "/video/resolution", params={"effect": "posterize"}, files=video_upload,
+    )
+    assert result.status_code == 422
 
 
 def test_encoding_ladder(client, tmp_path):
