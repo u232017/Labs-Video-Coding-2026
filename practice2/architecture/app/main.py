@@ -769,7 +769,10 @@ def get_stream_asset(stream_id: UUID, asset: str):
         return StreamingResponse(chunks(), media_type="video/mp4", headers={
             "Content-Disposition": f'attachment; filename="{asset}"',
         })
-    target = (directory / asset).resolve()
+    asset_path = Path(asset)
+    if asset_path.is_absolute() or ".." in asset_path.parts:
+        raise HTTPException(404, "Stream asset not found")
+    target = (directory / asset_path).resolve()
     media_types = {
         ".m3u8": "application/vnd.apple.mpegurl",
         ".ts": "video/mp2t",
