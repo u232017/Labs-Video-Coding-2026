@@ -66,7 +66,7 @@ Removed Gemini and Claude from the Video workspace and adjusted the home page to
 
 **Assistant**
 
-The local branch `feature/monster-video-studio` keeps the [frontend](../architecture/app/frontend/) inside the existing API. The home page includes a playable excerpt, dark and light themes, workspace links and recent results.
+The local branch `feature/monster-video-studio` keeps the [frontend](../architecture/app/frontend/) inside the existing API. The home page includes the 20-second Big Buck Bunny clip, dark and light themes, workspace links and recent results.
 
 In the video workbench, choose a file or use the Big Buck Bunny sample. After a codec conversion, drag **Compare** across the picture to see the source and output together. The dashboard reports actual sizes, bitrate, dimensions, frame rate and encoding time. **Measure VMAF** runs an additional comparison when enabled. FFmpeg builds without libvmaf can still produce the download.
 
@@ -75,3 +75,121 @@ The player supports automatic and manual HLS quality, playback speed, fullscreen
 Browser history keeps up to five source/result pairs when enabled. HLS records refer to server files. Removing a history entry removes the browser copy only. A codec unsupported by the browser may still be downloaded but cannot be compared in that browser.
 
 [Verification results](log.md#monster-video-studio)
+
+## Follow-up | Use the same 20-second video everywhere
+
+> Can you use my 20-second Big Buck Bunny clip in Practice 2, the Video tools and the home page?
+
+**Assistant**
+
+[Home](http://127.0.0.1:8000/ui/) loops the muted clip. [Practice 2](http://127.0.0.1:8000/ui/practice2.html) and [Video](http://127.0.0.1:8000/ui/tools.html?category=video) load the same file automatically without starting a conversion. Choose another file or drag it into the upload area. Switching Video tools preserves the selection. **Use Big Buck Bunny · 20 s** restores the sample.
+
+The API serves the original `practice2/bbb_mp4/BBB_1080p60_20s.mp4` through `GET /video/sample`. It contains 1,200 frames at 1920 × 1080 and 60 fps with AAC audio. A fresh checkout needs a local copy in the mounted BBB directory. Manual uploads still work if the sample is missing.
+
+## Follow-up | Fix the Video status bar
+
+> Why does the status bar stop moving in Video? Can it show the same progress as Practice 2?
+
+**Assistant**
+
+Video used to wait for the full HTTP response. Both workspaces now use [the same progress controller](../architecture/app/frontend/video.js). The bar reserves 5% for upload and 5% for delivery. FFmpeg's processed time drives the middle 90%. The interface shows frame count, encoding speed and estimated seconds remaining when available. It reaches 100% only after the result is ready.
+
+Motion vectors report analysis and rendering separately. The three-track export uses a 20-second target. Metadata, track counting and GOP inspection without re-encoding show a reading indicator because FFprobe does not report a reliable percentage. Cancellable encoding jobs use the same progress ID as Practice 2.
+
+## Follow-up | Share playback and results
+
+> Can you bring the Practice 2 playback controls, speed settings and other video features to Video?
+
+**Assistant**
+
+- Both pages share playback at 0.5×, 1×, 1.5× and 2×, fullscreen and playback statistics.
+- Video outputs show source and output sizes, percentage change, dimensions, fps, bitrate and processing time.
+- JSON reports keep the source preview. Three audio tracks previews the MP4 inside the ZIP and keeps the archive available for download.
+- Recent conversions can reopen the selected tool, its parameters and its result. Browser storage is optional and limited to five entries. Adaptive quality selection remains available for HLS streams.
+
+**Checks**
+
+All eight Video tools completed in Chrome. We verified the 20-second sample on all three pages, 1.5× playback, cancellation during motion analysis, saved-result restoration and HLS switching in Practice 2. A resolution run advanced from 0% through 5%, 18%, 38%, 52%, 66%, 82%, 95% and 99% to 100%. The local suite passed 74 tests with 85.80% coverage. See the [verification log](log.md#shared-video-controls).
+
+## Follow-up | Compare in fullscreen
+
+> Can you limit Compare to resolution and chroma changes, make playback work in fullscreen and remove VMAF from Seminar 2?
+
+**Assistant**
+
+Compare is available after Video resolution and Video chroma subsampling. Drag the divider to adjust the split. Click either side to play or pause, or use the playback bar to seek, mute and expand both videos together. VMAF remains available for Practice 2 codec conversions.
+
+## Follow-up | Compare controls
+
+> Can you replace the words and the question mark in the playback bar with icons?
+
+**Assistant**
+
+I replaced the Play, Mute and fullscreen controls with SVG icons. They change when you pause, mute or leave fullscreen. Each button keeps an accessible name and a tooltip.
+
+## Follow-up | Comparison labels and divider
+
+> I liked the Original and Encoded labels. Can you bring them back and fix the extra arrows at the top of the divider?
+
+**Assistant**
+
+I restored Original on the left and Encoded on the right. Two separate elements were drawing arrows. I removed the duplicate and centered a single double-headed arrow inside the white circle. You can drag the circle while the videos play.
+
+## Follow-up | Show readable results and keep JSON downloads
+
+> Can the result look like the metrics panel in my screenshot? I still want Download to give me the JSON file.
+
+**Assistant**
+
+The result panel now shows labels, values and units. Download keeps the original JSON response, including details omitted from the preview.
+
+- **Color conversion** shows the Y, U and V components.
+- **Mini-JPEG** shows estimated size and PSNR.
+- **JPEG vs JPEG 2000** groups size, target compliance, PSNR and SSIM by codec.
+- **Video metadata** shows codec, profile, resolution, frame rate, duration, bitrates, pixel format and level.
+- **MP4 tracks** lists the track count, type and codec of each track.
+- **GOP inspection** summarizes frame counts by type. The download includes the full sequence and individual frame sizes.
+
+## Follow-up | Place each report below the video
+
+> Can you move the information below the player and only show the full video metadata in Video metadata?
+
+**Assistant**
+
+I moved the report below the player and its controls. The subtitle identifies the selected tool. MP4 tracks and GOP inspection each show their own results. Video conversions show file sizes, size change and processing time when available. Resizing also shows the output resolution and bitrate.
+
+**Checks**
+
+In Chrome, the 20-second BBB clip produced two tracks and 1,200 frames. The GOP report counted 7 I-frames, 351 P-frames and 842 B-frames. I checked the position of all three video reports and verified that their downloads matched the API responses.
+
+## Follow-up | Unsupported image dimensions
+
+> Why did the request fail with "Unsupported image dimensions"?
+
+**Assistant**
+
+The [API](../architecture/app/main.py) checks the number of pixels before processing an image. Mini-JPEG and codec comparison accept up to 4 million pixels. Image resizing and chroma subsampling accept up to 20 million. Resizing also requires both dimensions to be at least as large as the reduction factor. The screenshot alone did not identify which check failed.
+
+## Follow-up | Running the web app locally
+
+> How can the website work if I haven't started the APIs myself?
+
+**Assistant**
+
+The FastAPI server was still running in the background. It serves the [frontend](http://127.0.0.1:8000/ui/) and the exercise endpoints on the same port. The [health endpoint](http://127.0.0.1:8000/health) returned HTTP 200 when checked. The backend can run FFmpeg locally when no separate worker is configured. You can inspect the routes in the [API documentation](http://127.0.0.1:8000/docs).
+
+## Follow-up | Author credits and UPF logo
+
+> Can you add our names and the Universitat Pompeu Fabra logo at the bottom of the website?
+
+**Assistant**
+
+I added a shared footer with Blanca & Carles, Video Coding 2026 and a [UPF logo](https://commons.wikimedia.org/wiki/File:Logo_UPF.jpg) linking to the university. The home page keeps the Big Buck Bunny attribution and licence link. I checked the home page, Practice 2 and Video at a mobile width of 375 pixels.
+
+## Follow-up | Transparent logo background
+
+> Can you remove the white rectangle around the UPF logo?
+
+**Assistant**
+
+I removed the white background from the footer link and applied a [CSS filter](../architecture/app/frontend/styles.css) to make the background of the local JPEG transparent on screen. The logo appears red in light mode and white in dark mode. I checked both versions in Chrome.

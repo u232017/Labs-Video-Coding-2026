@@ -59,7 +59,7 @@ Chrome checks on the local API covered the home page, workbench and Color worksp
 
 With the 20-second 1080p60 upload, cancelling AV1 stopped the job. The original 20-second browser wait was too short while the suite was running. A separate run with a longer browser timeout verified HLS playback at 360p, 1080p and 480p and removal of the local entry. The API tests compare individual MP4 downloads against the ZIP contents. Docker and other browsers were not tested.
 
-### Sample
+### Previous seven-second sample
 
 [Big Buck Bunny](https://peach.blender.org/) © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The input was H.264 at 1920 × 1080, 60 fps, 20 seconds. Run these commands from practice2/architecture to reproduce the muted preview.
 
@@ -69,3 +69,19 @@ ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames:format=s
 ~~~
 
 FFprobe confirmed the expected H.264 video at 960 × 540 and 168 frames. The sample occupies 550,621 bytes.
+
+## Shared video controls
+
+Run from the repository root with the local API available on port 8000.
+
+~~~powershell
+python -m pytest -q -c practice2/architecture/pytest.ini practice2/architecture/tests --tb=short
+ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration,nb_frames -of csv=p=0 practice2/bbb_mp4/BBB_1080p60_20s.mp4
+ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,duration,nb_frames -of csv=p=0 practice2/video_outputs/video_640x360_6dec89102fef4e6bbb8290c8cf8929a8.mp4
+~~~
+
+The input and the unique resolution output both passed the 20 s, 60 fps, 1,200-frame and AAC checks. Dimensions changed from 1920 × 1080 to 640 × 360. Chrome reported the original dimensions and duration on Home, Practice 2 and Video.
+
+The 20-second source was used for resizing, three-track packaging, codec conversion, HLS and motion cancellation. A six-second 1080p24 test upload completed chroma conversion, metadata, MP4 tracks, motion rendering, YUV histogram and GOP inspection. Chrome displayed VMAF 97.03 for the chroma test. A 390 px viewport had no horizontal overflow on the home, studio, Video or Color pages. The local suite passed 74 tests with 85.80% coverage. Tracked chroma requests run on the API's own FFmpeg process so the progress and cancellation state stays local. Docker was not run.
+
+Chrome playback check with the same 20-second BBB file on both sides. Verified play, fullscreen, divider dragging, pause and synchronized seeking on resolution and chroma records. Motion hid Compare. Seminar 2 hid stored VMAF scores.

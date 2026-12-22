@@ -6,7 +6,10 @@
     <title>Monster API | Tools</title>
     <link rel="stylesheet" href="styles.css">
     <script defer src="common.js"></script>
+    <script defer src="video.js"></script>
     <script defer src="tools.js"></script>
+    <script defer src="history.js"></script>
+    <script defer src="studio.js"></script>
 </head>
 <body>
     <header class="topbar">
@@ -50,9 +53,11 @@
                                     <span id="file-details"></span>
                                     <input id="tool-file" type="file">
                                 </label>
+                                <button type="button" class="text-button" id="sample">Use Big Buck Bunny · 20 s</button>
                                 <button type="button" class="text-button" id="remove-file" hidden>Remove file</button>
                             </fieldset>
                             <div id="parameters" class="form-fields"></div>
+                            <label id="remember-option" class="remember" hidden><input id="remember" type="checkbox" checked> Keep source and result in this browser</label>
                             <button type="submit" class="primary" id="submit-tool">Run <span aria-hidden="true">→</span></button>
                         </form>
                         <section class="progress-section" aria-labelledby="progress-title">
@@ -61,7 +66,9 @@
                                 <span id="elapsed">00:00</span>
                             </div>
                             <progress id="progress" max="100" value="0" aria-label="Request progress"></progress>
-                            <div class="progress-detail"><span id="status" role="status">Ready</span></div>
+                            <div class="progress-detail"><span id="status" role="status">Ready</span><span id="percentage"></span></div>
+                            <p id="live-stats"></p>
+                            <button class="secondary" type="button" id="cancel" hidden>Cancel conversion</button>
                             <p id="error" class="error" role="alert" hidden></p>
                         </section>
                     </section>
@@ -73,8 +80,8 @@
                             </div>
                             <span id="result-type" class="result-type" hidden></span>
                         </div>
+                        <div id="video-panel" hidden></div>
                         <div id="result-content" class="tool-result"></div>
-                        <p id="playback-note" class="playback-note" role="status" hidden></p>
                         <div class="result-footer">
                             <div>
                                 <h3 id="result-name">Output file</h3>
@@ -86,6 +93,11 @@
                 </div>
             </div>
         </div>
+        <section class="recent" hidden>
+            <h2>Recent conversions</h2>
+            <p>Up to five results stored in this browser.</p>
+            <div id="history"></div>
+        </section>
     </main>
 </body>
 </html>

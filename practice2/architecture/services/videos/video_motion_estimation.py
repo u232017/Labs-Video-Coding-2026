@@ -16,10 +16,11 @@ from .optical_flow import (
     render_motion_overlay,
 )
 from .video_formats import VIDEO_FORMATS
+from .video_job import run_media
 from .video_metadata import read_video_metadata
 
 
-def write_optical_flow(input_args, overlay, deadline, grid):
+def write_optical_flow(input_args, overlay, deadline, grid, progress=None):
     command = [
         *input_args, "-map", "0:V:0", "-an",
         "-vf", f"fps={ANALYSIS_FPS}:start_time=0,scale={ANALYSIS_WIDTH}:{ANALYSIS_HEIGHT}",
@@ -35,6 +36,9 @@ def write_optical_flow(input_args, overlay, deadline, grid):
                 # Comparing frames 200 ms apart makes slow camera movement more visible.
                 recent = deque(maxlen=2)
                 while len(pixels := decoder.stdout.read(frame_size)) == frame_size:
+                    if progress:
+                        progress.check()
+                        progress.frames += 1
                     frame = np.frombuffer(pixels, dtype=np.uint8).reshape(ANALYSIS_HEIGHT, ANALYSIS_WIDTH)
                     canvas = render_motion_overlay(recent[0] if recent else None, frame, grid, estimator)
                     encoded, png = cv2.imencode(".png", canvas, [cv2.IMWRITE_PNG_COMPRESSION, 1])
@@ -60,7 +64,7 @@ def write_optical_flow(input_args, overlay, deadline, grid):
                 images.write(png.tobytes())
 
 
-def visualize_motion_vectors(source, output):
+def visualize_motion_vectors(source, output, *, progress=None):
     metadata = read_video_metadata(source)
     if metadata["codec"] != "h264":
         raise ValueError("Expected H.264 video")
@@ -73,7 +77,12 @@ def visualize_motion_vectors(source, output):
     overlay = output.with_name("flow.pngs")
     width, height = metadata["width"], metadata["height"]
     grid = motion_grid(width, height)
-    write_optical_flow([*input_args, "-i", str(source.resolve())], overlay, deadline, grid)
+    if progress:
+        progress.stage = "motion"
+        progress.analysis_fps = ANALYSIS_FPS
+    write_optical_flow([*input_args, "-i", str(source.resolve())], overlay, deadline, grid, progress)
+    if progress:
+        progress.stage = "encode"
     remaining = deadline - monotonic()
     if remaining <= 0:
         raise subprocess.TimeoutExpired("Motion vector visualization", 300)
@@ -81,7 +90,7 @@ def visualize_motion_vectors(source, output):
         f"[1:v]scale={width}:{height}[arrows];"
         "[0:V:0][arrows]overlay,pad=ceil(iw/2)*2:ceil(ih/2)*2[visualization]"
     )
-    subprocess.run(
+    run_media(
         [
             *input_args, "-i", str(source.resolve()),
             "-f", "image2pipe", "-framerate", str(ANALYSIS_FPS), "-c:v", "png", "-i", str(overlay),
@@ -90,5 +99,5 @@ def visualize_motion_vectors(source, output):
             "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac",
             "-movflags", "+faststart", str(output),
         ],
-        check=True, capture_output=True, timeout=remaining,
+        progress=progress, timeout=remaining,
     )

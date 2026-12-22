@@ -69,7 +69,7 @@ const categories = {
             {
                 path: "/video/resolution", title: "Video resolution", exercise: "Seminar 2 · Exercise 2",
                 description: "Resize a video, optionally targeting a specified bitrate.",
-                upload: "video", optionalUpload: true, filename: "resized.mp4",
+                upload: "video", filename: "resized.mp4",
                 fields: [
                     { name: "resolution", label: "Resolution", choices: ["160x90", "320x180", "426x240", "640x360", "854x480", "1280x720", "1920x1080", "2560x1440", "3840x2160"], value: "640x360" },
                     { name: "bitrate", label: "Target bitrate (kb/s)", type: "number", min: 1, max: 100000, hint: "Leave blank for automatic quality." },
@@ -131,9 +131,7 @@ let mediaUrl = null;
 let busy = false;
 
 function showStatus(message, percent) {
-    $("status").textContent = message;
-    if (percent === null) $("progress").removeAttribute("value");
-    else $("progress").value = percent;
+    updateProgress(message, percent);
 }
 
 function showError(message = "") {
@@ -142,7 +140,11 @@ function showError(message = "") {
 }
 
 function resetResult() {
-    for (const video of result.querySelectorAll("video")) video.pause();
+    resetStudio();
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    $("video-panel").hidden = true;
     result.replaceChildren();
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     mediaUrl = null;
@@ -165,29 +167,28 @@ function showEmpty(message) {
 }
 
 function showMedia(url, type) {
-    const element = document.createElement(type);
     if (type === "video") {
-        element.controls = true;
-        element.playsInline = true;
-        element.preload = "metadata";
-        element.addEventListener("error", () => {
-            $("playback-note").textContent = "This browser cannot play the video. The API can still process the source, and completed files can be downloaded.";
-            $("playback-note").hidden = false;
-        });
-    } else {
-        element.alt = "Image preview";
+        $("video-panel").hidden = $("player-tools").hidden = player.hidden = false;
+        $("placeholder").hidden = true;
+        player.src = url;
+        return;
     }
+    const element = document.createElement("img");
+    element.alt = "Image preview";
     element.src = url;
     result.replaceChildren(element);
 }
 
+player.addEventListener("error", () => {
+    if (player.hasAttribute("src")) showNote("This format cannot be previewed here. You can still download the output.");
+});
+
 function uploadHint() {
-    if (tool.optionalUpload) return "Optional · Uses Big Buck Bunny if omitted";
     return tool.upload === "image" ? "PNG or JPEG · Up to 64 MiB" : "Choose or drop a video · Up to 256 MiB";
 }
 
 function updateSubmit() {
-    $("submit-tool").disabled = busy || Boolean(tool.upload && !tool.optionalUpload && !source);
+    $("submit-tool").disabled = busy || Boolean(tool.upload && !source);
 }
 
 function selectFile(file) {
@@ -256,13 +257,15 @@ function selectTool(index) {
     $("operation-description").textContent = tool.description;
     $("operation-route").textContent = "POST " + tool.path;
     $("upload-controls").hidden = !tool.upload;
-    input.required = Boolean(tool.upload && !tool.optionalUpload);
+    input.required = Boolean(tool.upload);
     input.accept = tool.upload === "image" ? "image/png,image/jpeg,.png,.jpg,.jpeg" : "video/*,.mp4,.mov,.mkv,.avi,.webm";
-    input.value = "";
+    const isVideo = tool.upload === "video";
+    $("sample").hidden = $("remember-option").hidden = !isVideo;
+    if (!isVideo) input.value = "";
     $("upload-legend").textContent = tool.upload === "image" ? "Source image" : "Source video";
     $("parameters").replaceChildren(...(tool.fields || []).map(parameterControl));
     $("submit-tool").firstChild.textContent = "Run " + tool.title + " ";
-    selectFile(null);
+    selectFile(isVideo ? source : null);
 }
 
 function setBusy(value) {
@@ -292,27 +295,69 @@ function enableDownload(blob, filename, label) {
     return mediaUrl;
 }
 
-function showJson(data, filename) {
-    const text = JSON.stringify(data, null, 2);
-    enableDownload(new Blob([text + "\n"], { type: "application/json" }), filename, "JSON");
-    const fields = document.createElement("dl");
-    fields.className = "data-grid";
-    for (const [name, value] of Object.entries(data)) {
-        // Keep long objects and arrays in the scrollable full JSON report.
-        if ((value !== null && typeof value === "object") || String(value).length > 100) continue;
+function reportGrid(entries, heading) {
+    if (heading) {
+        const title = document.createElement("h3");
+        title.textContent = heading;
+        result.append(title);
+    }
+    const grid = document.createElement("dl");
+    grid.className = "data-grid";
+    for (const [label, value] of entries) {
         const item = document.createElement("div");
         const key = document.createElement("dt");
-        key.textContent = name.replaceAll("_", " ");
         const detail = document.createElement("dd");
-        detail.textContent = value === null ? "null" : String(value);
+        key.textContent = label;
+        detail.textContent = value ?? "Unavailable";
         item.append(key, detail);
-        fields.append(item);
+        grid.append(item);
     }
-    const raw = document.createElement("pre");
-    raw.tabIndex = 0;
-    raw.textContent = text;
-    if (fields.childElementCount) result.append(fields);
-    result.append(raw);
+    result.append(grid);
+}
+
+async function showJson(blob, filename) {
+    const data = JSON.parse(await blob.text());
+    enableDownload(blob, filename, "JSON");
+    const number = (value, unit, digits = 2) => value == null ? null : value.toFixed(digits) + unit;
+    const rate = value => value == null ? null : Math.round(value / 1000).toLocaleString("en-US") + " kb/s";
+    if ("pix_fmt" in data) {
+        reportGrid([
+            ["Codec", data.codec?.toUpperCase()], ["Profile", data.profile],
+            ["Resolution", data.width && data.height ? data.width + " \u00d7 " + data.height : null],
+            ["Frame rate", number(data.fps, " fps")],
+            ["Duration", number(data.duration_seconds, " s")],
+            ["Video bitrate", rate(data.bitrate_bps)], ["Total bitrate", rate(data.container_bitrate_bps)],
+            ["Pixel format", data.pix_fmt], ["Level (raw)", data.level],
+        ]);
+    } else if (data.tracks) {
+        reportGrid([["Total tracks", data.track_count], ...data.tracks.map(track => [
+            "Track " + track.index + " \u00b7 " + (track.type ?? "Unknown"), track.codec?.toUpperCase(),
+        ])]);
+    } else if (data.frames) {
+        const counts = new Map([["I", 0], ["P", 0], ["B", 0]]);
+        for (const {type} of data.frames) {
+            const key = type === "?" ? "Unknown" : type;
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        const entries = [["Total frames", data.frames.length]];
+        for (const [type, count] of counts) entries.push([type + " frames", count]);
+        if (data.g != null) entries.push(["Max GOP length", data.g], ["Max B-frames", data.bf]);
+        reportGrid(entries);
+        const note = document.createElement("small");
+        note.textContent = "Download the JSON for the full frame sequence and individual frame sizes.";
+        result.append(note);
+    } else if (data.jpeg) {
+        for (const [name, codec] of [["JPEG", data.jpeg], ["JPEG 2000", data.jpeg2000]]) {
+            reportGrid([["Size", formatBytes(codec.size_bytes)], ["Target met", codec.target_met ? "Yes" : "No"],
+                ["PSNR", number(codec.psnr_db, " dB")], ["SSIM", number(codec.ssim, "", 4)]],
+                name + " \u00b7 Target " + formatBytes(data.target_size_bytes));
+        }
+    } else if ("size_bytes" in data) {
+        reportGrid([["Estimated size", formatBytes(data.size_bytes)], ["PSNR", number(data.psnr_db, " dB")]]);
+    } else {
+        reportGrid(Object.entries(data).map(([key, value]) => [key.toUpperCase(),
+            typeof value === "number" ? Number(value.toFixed(3)) : value]));
+    }
 }
 
 async function showResponse(response) {
@@ -321,7 +366,7 @@ async function showResponse(response) {
     resetResult();
     $("result-subtitle").textContent = "Output from " + tool.title;
     if (type.includes("application/json")) {
-        showJson(await response.json(), filename);
+        await showJson(await response.blob(), filename);
         return;
     }
     const blob = await response.blob();
@@ -330,6 +375,65 @@ async function showResponse(response) {
     if (type.startsWith("image/")) showMedia(url, "img");
     else if (type.startsWith("video/")) showMedia(url, "video");
     else showEmpty("File ready. Download the result to open its contents.");
+}
+
+async function showToolRecord(record) {
+    resetResult();
+    const {blob, name, source: file} = record;
+    $("result-subtitle").textContent = "Output from " + record.type;
+    if (blob.type.includes("json")) {
+        await showJson(blob, name);
+        showMedia(localMedia(file), "video");
+        return;
+    }
+    const archive = blob.type.includes("zip");
+    const resultUrl = enableDownload(blob, name, archive ? "ZIP" : "MP4");
+    const video = archive ? (await bundleVideos(blob)).get("video_20s.mp4") : blob;
+    if (!video) {
+        showEmpty("Download the archive to inspect the tracks.");
+        return;
+    }
+    showMedia(archive ? localMedia(video) : resultUrl, "video");
+    displayed = record;
+    $("compare").hidden = !["/video/resolution", "/video/chroma"].includes(record.path);
+    showMetrics({...record, blob:video});
+}
+
+async function runVideoTool(url, query) {
+    const inspection = tool.filename.endsWith(".json") && !(tool.path === "/video/gop" && query.size);
+    const mode = inspection ? "inspect" : "tool";
+    selectFile(source);
+    setBusy(true);
+    try {
+        const response = await requestVideo(url, source, mode);
+        const record = {
+            source, id:Date.now(), type:tool.title, path:tool.path, query:query.toString(),
+            name:response.disposition.match(/filename="([^"]+)"/)?.[1] || tool.filename,
+            blob:response.blob, metrics:response.metrics,
+        };
+        await showToolRecord(record);
+        if ($("remember").checked) remember(record);
+        showStatus("Complete", 100);
+    } catch (error) {
+        const cancelled = error.name === "AbortError";
+        showStatus(cancelled ? "Cancelled" : "Request failed", 0);
+        if (!cancelled) showError(error.message);
+    } finally {
+        setBusy(false);
+    }
+}
+
+async function restoreTool(record) {
+    const index = category.tools.findIndex(item => item.path === record.path);
+    if (index < 0) return;
+    source = record.source;
+    selectTool(index);
+    for (const [name,value] of new URLSearchParams(record.query)) {
+        const field = form.elements.namedItem(name);
+        if (field) field.value = value;
+    }
+    await showToolRecord(record);
+    showStatus("Saved result", 100);
 }
 
 form.addEventListener("submit", async (event) => {
@@ -343,9 +447,13 @@ form.addEventListener("submit", async (event) => {
         if (tool.jsonBody) json[field.name] = Number(value);
         else if (value !== "") query.set(field.name, String(value));
     }
+    const url = tool.path + (query.size ? "?" + query.toString() : "");
+    if (tool.upload === "video") {
+        await runVideoTool(url, query);
+        return;
+    }
     const data = new FormData();
     if (source) data.append(tool.upload, source, source.name);
-    const url = tool.path + (query.size ? "?" + query.toString() : "");
     setBusy(true);
     showError();
     resetResult();
@@ -420,4 +528,4 @@ category.tools.forEach((operation, index) => {
     button.addEventListener("click", () => selectTool(index));
     toolList.append(button);
 });
-selectTool(0);
+document.addEventListener("DOMContentLoaded", () => selectTool(0));

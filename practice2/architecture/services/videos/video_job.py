@@ -16,6 +16,8 @@ class VideoJob:
         self.cancel = Event()
         self.stage = "encode"
         self.metrics = {}
+        self.frames = 0
+        self.analysis_fps = None
 
     def __str__(self):
         return str(self.path)
@@ -45,6 +47,12 @@ class VideoJob:
                     result.update(speed=speed, eta=max(0, round((self.duration - seconds) / speed)))
         except ValueError:
             pass  # The progress file can end in a partial line during a write.
+        if self.analysis_fps and self.duration:
+            if self.stage == "motion":
+                result["frame"] = self.frames
+                result["percent"] = min(50, round(50 * self.frames / self.analysis_fps / self.duration))
+            else:
+                result["percent"] = 50 + (result["percent"] or 0) // 2
         if self.stage != "encode":
             result["stage"] = self.stage
         return result
@@ -54,6 +62,8 @@ def run_media(command, *, progress=None, timeout, cwd=None):
     if not isinstance(progress, VideoJob):
         return subprocess.run(command, cwd=cwd, check=True, capture_output=True, timeout=timeout)
     progress.check()
+    if progress.stage == "encode" and "-progress" not in command:
+        command = [command[0], "-progress", str(progress.path), *command[1:]]
     deadline = monotonic() + timeout
     with TemporaryFile() as errors, subprocess.Popen(
         command, cwd=cwd, stdout=subprocess.DEVNULL, stderr=errors,

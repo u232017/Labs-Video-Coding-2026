@@ -3,10 +3,11 @@ import json
 import subprocess
 
 from .video_formats import VIDEO_FORMATS
+from .video_job import run_media
 
 
-def package_audio_tracks(source, output, report):
-    subprocess.run(
+def package_audio_tracks(source, output, report, *, progress=None):
+    run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
@@ -19,7 +20,7 @@ def package_audio_tracks(source, output, report):
             "-c:a:2", "ac3", "-b:a:2", "384k",
             "-movflags", "+faststart", str(output),
         ],
-        check=True, capture_output=True, timeout=300,
+        progress=progress, timeout=300,
     )
     with report.open("wb") as file:
         subprocess.run(

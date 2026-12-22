@@ -45,7 +45,7 @@ async function renderHistory() {
         title.append(info);
         const open = document.createElement("a");
         open.textContent = "Open";
-        open.href = "practice2.html?result=" + item.id;
+        open.href = (item.path ? "tools.html?category=video&result=" : "practice2.html?result=") + item.id;
         const save = document.createElement("a");
         save.textContent = "Download";
         save.download = item.name;
@@ -73,14 +73,17 @@ async function renderHistory() {
     return items;
 }
 
-document.addEventListener("DOMContentLoaded", () => renderHistory().then(items => {
+async function restoreHistory() {
+    if ($("tool-form") && requestedCategory !== "video") return;
+    const items = await renderHistory();
     const id = Number(new URLSearchParams(location.search).get("result"));
-    if (!$("conversion-form") || !id) return;
+    if (!id) return;
     const record = items.find(item => item.id === id);
     if (record) {
         const files = new DataTransfer();
         files.items.add(record.source);
         input.files = files.files;
+        if (record.path) return restoreTool(record);
         selectFile(record.source);
         if (record.type === "HLS" || record.type === "ZIP") {
             form.querySelector('[value="ladder"]').checked = true;
@@ -90,4 +93,8 @@ document.addEventListener("DOMContentLoaded", () => renderHistory().then(items =
         displayResult(record);
         updateProgress("Saved result", 100);
     }
-}).catch(() => { /* History is optional in private browsing. */ }));
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    restoreHistory().catch(() => { /* History is optional in private browsing. */ });
+});

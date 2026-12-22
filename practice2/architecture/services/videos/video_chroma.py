@@ -1,9 +1,9 @@
-import subprocess
+from .video_job import run_media
 
 from .video_formats import VIDEO_FORMATS
 
 
-def change_video_chroma_sampling(source, output, sampling):
+def change_video_chroma_sampling(source, output, sampling, *, progress=None):
     pixel_format = f"yuv{sampling.replace(':', '')}p"
     command = [
         "ffmpeg", "-nostdin", "-v", "error", "-xerror",
@@ -20,4 +20,4 @@ def change_video_chroma_sampling(source, output, sampling):
         "-vf", f"format={pixel_format},pad={width}:{height}",
         str(output),
     ])
-    subprocess.run(command, check=True, capture_output=True, timeout=300)
+    run_media(command, progress=progress, timeout=300)

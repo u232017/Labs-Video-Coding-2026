@@ -1,10 +1,10 @@
-import subprocess
+from .video_job import run_media
 
 from .video_formats import VIDEO_FORMATS
 
 
-def render_yuv_histogram(source, output):
-    subprocess.run(
+def render_yuv_histogram(source, output, *, progress=None):
+    run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
@@ -13,5 +13,5 @@ def render_yuv_histogram(source, output):
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             str(output),
         ],
-        check=True, capture_output=True, timeout=300,
+        progress=progress, timeout=300,
     )

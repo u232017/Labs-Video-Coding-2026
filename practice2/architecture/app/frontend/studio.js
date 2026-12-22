@@ -18,8 +18,7 @@ function clearResults() {
     original.pause();
     original.removeAttribute("src");
     original.load();
-    original.hidden = wipe.hidden = true;
-    $("compare").setAttribute("aria-pressed", "false");
+    setComparison(false);
     $("settings").setAttribute("aria-expanded", "false");
     $("stats").setAttribute("aria-expanded", "false");
     for (const id of ["compare", "settings", "technical", "metrics", "renditions", "quality-panel"]) {
@@ -36,23 +35,33 @@ function resetStudio() {
     player.playbackRate = 1;
 }
 
-$("sample").onclick = async () => {
+async function loadSample() {
+    if (busy) return;
+    const previous = input.files[0];
     $("sample").disabled = true;
+    $("sample").textContent = "Loading 20 s sample…";
     try {
-        const response = await fetch("bunny.mp4");
+        const response = await fetch("/video/sample");
         if (!response.ok) throw new Error();
-        const file = new File([await response.blob()], "Big Buck Bunny.mp4", {type:"video/mp4"});
-        if (busy) return;
+        const file = new File([await response.blob()], "BBB_1080p60_20s.mp4", {type:"video/mp4"});
+        if (busy || input.files[0] !== previous) return;
         const files = new DataTransfer();
         files.items.add(file);
         input.files = files.files;
         selectFile(file);
     } catch {
-        showNote("The sample could not be loaded. Choose a video from your device.");
+        $("error").textContent = "Sample unavailable. Add BBB_1080p60_20s.mp4 to practice2/bbb_mp4 or choose a video.";
+        $("error").hidden = false;
     } finally {
-        $("sample").disabled = false;
+        $("sample").disabled = busy;
+        $("sample").textContent = "Use Big Buck Bunny · 20 s";
     }
-};
+}
+$("sample").onclick = loadSample;
+document.addEventListener("DOMContentLoaded", () => {
+    const videoPage = $("conversion-form") || new URLSearchParams(location.search).get("category") === "video";
+    if (videoPage && !input.files.length && !new URLSearchParams(location.search).has("result")) loadSample();
+});
 
 function syncOriginal(force = false) {
     if (original.hidden || original.readyState === 0) return;
@@ -66,19 +75,47 @@ function syncOriginal(force = false) {
 }
 
 split.oninput = () => stageBox.style.setProperty("--split", split.value + "%");
-$("compare").onclick = () => {
-    const enabled = original.hidden;
-    original.hidden = wipe.hidden = !enabled;
+const seek = $("compare-time");
+function comparisonIcon(id, alternate, label) {
+    const button = $(id);
+    button.classList.toggle("alternate", alternate);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+}
+document.addEventListener("fullscreenchange", updateComparison);
+function updateComparison() {
+    comparisonIcon("compare-play", !player.paused, player.paused ? "Play" : "Pause");
+    comparisonIcon("compare-sound", player.muted, player.muted ? "Unmute" : "Mute");
+    const expanded = document.fullscreenElement === stageBox;
+    comparisonIcon("compare-expand", expanded, expanded ? "Exit fullscreen" : "Fullscreen comparison");
+    seek.max = Number.isFinite(player.duration) ? player.duration : 0;
+    seek.value = player.currentTime;
+}
+for (const event of ["play", "pause", "durationchange", "timeupdate", "volumechange"]) {
+    player.addEventListener(event, updateComparison);
+}
+seek.oninput = () => player.currentTime = Number(seek.value);
+$("compare-sound").onclick = () => player.muted = !player.muted;
+$("compare-play").onclick = () => player.paused ? player.play() : player.pause();
+player.addEventListener("click", () => {
+    if (!wipe.hidden) $("compare-play").click();
+});
+$("compare").onclick = () => setComparison(original.hidden);
+function setComparison(enabled) {
+    player.controls = !enabled;
+    original.hidden = wipe.hidden = $("compare-controls").hidden = !enabled;
+    updateComparison();
     $("compare").setAttribute("aria-pressed", String(enabled));
     if (enabled) {
         if (!original.hasAttribute("src")) original.src = localMedia(displayed.source);
         syncOriginal(true);
     } else original.pause();
-};
+}
 original.onloadedmetadata = () => syncOriginal(true);
 original.onerror = () => {
     if (!original.hasAttribute("src")) return;
-    original.hidden = wipe.hidden = $("compare").hidden = true;
+    setComparison(false);
+    $("compare").hidden = true;
     showNote("This browser cannot decode the original for comparison.");
 };
 for (const event of ["playing","ratechange","seeked","timeupdate"]) {
@@ -93,7 +130,8 @@ for (const event of ["pause","waiting","seeking"]) {
 
 $("speed").onchange = () => player.playbackRate = Number($("speed").value);
 $("expand").onclick = () => document.fullscreenElement ? document.exitFullscreen() : stageBox.requestFullscreen();
-$("expand").hidden = !document.fullscreenEnabled;
+$("compare-expand").onclick = $("expand").onclick;
+$("compare-expand").hidden = $("expand").hidden = !document.fullscreenEnabled;
 function togglePanel(button, panel) {
     $(panel).hidden = !$(panel).hidden;
     $(button).setAttribute("aria-expanded", String(!$(panel).hidden));
@@ -138,13 +176,21 @@ function showMetrics(record) {
     metric("Source", formatBytes(source.size));
     metric("Output", formatBytes(blob.size));
     metric(saving >= 0 ? "Saved" : "Larger by", Math.abs(saving).toFixed(1)+"%");
-    if (metrics.width) {
+    const practice = Boolean($("conversion-form"));
+    const resizing = record.path === "/video/resolution";
+    if (metrics.width && (practice || resizing)) {
         metric("Resolution", metrics.width+" × "+metrics.height);
-        metric("Frame rate", metrics.fps.toFixed(2)+" fps");
-        metric("Video bitrate", Math.round(metrics.bitrate/1000).toLocaleString("en-US")+" kb/s");
+    }
+    if (practice && metrics.width) {
+        metric("Frame rate", metrics.fps ? metrics.fps.toFixed(2)+" fps" : "Unavailable");
+    }
+    if (metrics.width && (practice || resizing)) {
+        metric("Video bitrate", metrics.bitrate ? Math.round(metrics.bitrate/1000).toLocaleString("en-US")+" kb/s" : "Unavailable");
+    }
+    if (Number.isFinite(metrics.seconds)) {
         metric("Encode time", metrics.seconds.toFixed(2)+" s");
     }
-    if ("vmaf" in metrics) metric("VMAF", metrics.vmaf ?? "Unavailable", metrics.vmaf);
+    if (practice && "vmaf" in metrics) metric("VMAF", metrics.vmaf ?? "Unavailable", metrics.vmaf);
 }
 
 // The backend uses ZIP_STORED with local sizes. Slice the MP4s without
@@ -216,7 +262,6 @@ function displayResult(record) {
         showBundleResult(record.blob);
     } else {
         playCodecResult(record.blob,record.name,record.type);
-        $("compare").hidden = false;
         showMetrics(record);
     }
     displayed = record;

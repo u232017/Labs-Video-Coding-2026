@@ -44,11 +44,29 @@ if (reel) {
         toggle.textContent = reel.paused ? "▶" : "Ⅱ";
         toggle.setAttribute("aria-label", reel.paused ? "Play preview" : "Pause preview");
     };
+    reel.onerror = () => {
+        toggle.disabled = true;
+        $("timecode").textContent = "Sample unavailable";
+    };
     reel.onplay = reel.onpause = updateToggle;
     reel.ontimeupdate = () => {
-        $("timecode").textContent = "00:0" + Math.floor(reel.currentTime);
+        $("timecode").textContent = "00:" + String(Math.floor(reel.currentTime)).padStart(2, "0");
     };
     toggle.onclick = () => reel.paused ? reel.play() : reel.pause();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) reel.play().catch(updateToggle);
     else reel.currentTime = 2;
 }
+
+// Shared author credit on the home page and both workspaces.
+const siteFooter = document.createElement("footer");
+siteFooter.className = "site-footer";
+siteFooter.innerHTML = `
+    <div class="author-credit">
+        <a href="https://www.upf.edu/" aria-label="Universitat Pompeu Fabra">
+            <img src="upf.jpg" alt="Universitat Pompeu Fabra" width="116" height="40">
+        </a>
+        <p>Video Coding 2026 <strong>Blanca &amp; Carles</strong></p>
+    </div>`;
+const filmCredit = document.querySelector(".credit");
+if (filmCredit) siteFooter.append(filmCredit);
+document.body.append(siteFooter);

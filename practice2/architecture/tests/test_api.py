@@ -81,7 +81,7 @@ def test_frontend_is_served_with_its_assets(client):
     workbench = client.get("/ui/practice2.html")
     assert workbench.status_code == 200 and "Video workbench" in workbench.text
     assert client.get("/ui/tools.html?category=video").status_code == 200
-    for asset in ("styles.css", "common.js", "app.js", "tools.js", "studio.js", "history.js", "monster.svg", "bunny.mp4", "vendor/hls.min.js"):
+    for asset in ("styles.css", "common.js", "app.js", "tools.js", "studio.js", "video.js", "history.js", "monster.svg", "vendor/hls.min.js"):
         assert client.get("/ui/" + asset).status_code == 200
 
 
@@ -98,6 +98,37 @@ def test_frontend_covers_the_api_post_routes(client):
     assert previous_paths == paths - practice_paths
     for path in practice_paths:
         assert path in workbench
+
+
+def test_shared_sample(client, tmp_path, video_upload, monkeypatch):
+    monkeypatch.setenv("BIG_BUCK_BUNNY_PATH", str(tmp_path / "default.mp4"))
+    assert client.get("/video/sample").status_code == 404
+    sample = tmp_path / "BBB_1080p60_20s.mp4"
+    sample.write_bytes(video_upload["video"][1])
+    response = client.get("/video/sample")
+    assert response.content == sample.read_bytes()
+    assert response.headers["content-type"] == "video/mp4"
+    assert 'src="/video/sample"' in client.get("/ui/").text
+
+
+@pytest.mark.parametrize("route", [
+    "resolution?resolution=320x180", "chroma?sampling=4:2:0", "yuv-histogram",
+    "motion-vectors", "audio-tracks", "gop?g=24",
+])
+def test_tracked_video_tools(client, video_upload, tmp_path, monkeypatch, route):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    job = uuid4()
+    headers = {"X-Progress-Id": str(job)}
+    if route.startswith("resolution"):
+        headers["X-Measure-VMAF"] = "true"
+    result = client.post("/video/" + route, files=video_upload, headers=headers)
+    assert result.status_code == 200
+    assert client.get(f"/video/progress/{job}").status_code == 404
+    if not route.startswith("gop"):
+        metrics = json.loads(result.headers["X-Video-Metrics"])
+        assert metrics["width"] > 0 and metrics["seconds"] > 0
+        if route.startswith("resolution"):
+            assert "vmaf" in metrics
 
 
 def test_video_progress_reports_ffmpeg_time(client, video_upload, tmp_path):

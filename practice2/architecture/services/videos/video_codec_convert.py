@@ -64,15 +64,15 @@ def measure_quality(source, output, progress):
     progress.stage = "quality"
     command = ["ffmpeg", "-nostdin", "-v", "error"]
     for path in (output, source):
-        command.extend(["-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS, "-i", path.name])
+        command.extend(["-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS, "-i", str(path.resolve())])
     command.extend([
         "-lavfi", f"[0:v]{timeline}[dist];[1:v]scale={width}:{height},"
                   f"{timeline}[ref];[dist][ref]libvmaf=log_fmt=json:log_path=score.json:n_threads=4",
         "-an", "-f", "null", "-",
     ])
     try:
-        run_media(command, cwd=source.parent, progress=progress, timeout=300)
-        report = json.loads((source.parent / "score.json").read_bytes())
+        run_media(command, cwd=output.parent, progress=progress, timeout=300)
+        report = json.loads((output.parent / "score.json").read_bytes())
         return round(report["pooled_metrics"]["vmaf"]["mean"], 2)
     except (subprocess.SubprocessError, OSError, ValueError, KeyError):
         return None  # The conversion is still useful on FFmpeg builds without libvmaf.
