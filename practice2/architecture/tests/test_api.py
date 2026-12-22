@@ -1,9 +1,11 @@
 import json
 from io import BytesIO
 from random import Random
+import re
 import subprocess
 from threading import BoundedSemaphore
 from unittest.mock import patch
+from uuid import uuid4
 from zipfile import ZipFile
 
 import cv2
@@ -68,6 +70,138 @@ def test_documentation_pages(client, route):
     response = client.get(route)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
+
+
+def test_frontend_is_served_with_its_assets(client):
+    page = client.get("/ui/")
+    assert page.status_code == 200 and "Choose a workspace" in page.text
+    for category in ("color", "images", "jpeg", "video"):
+        assert f"tools.html?category={category}" in page.text
+    assert "practice2.html" in page.text
+    workbench = client.get("/ui/practice2.html")
+    assert workbench.status_code == 200 and "Video workbench" in workbench.text
+    assert client.get("/ui/tools.html?category=video").status_code == 200
+    for asset in ("styles.css", "common.js", "app.js", "tools.js", "studio.js", "video.js", "history.js", "monster.svg", "vendor/hls.min.js"):
+        assert client.get("/ui/" + asset).status_code == 200
+
+
+def test_frontend_covers_the_api_post_routes(client):
+    schema = client.get("/openapi.json").json()["paths"]
+    previous_tools = client.get("/ui/tools.js").text
+    workbench = client.get("/ui/app.js").text
+    paths = {
+        path for path, methods in schema.items()
+        if "post" in methods and "AI Check" not in methods["post"].get("tags", [])
+    }
+    previous_paths = set(re.findall(r'path: "(/[^"]+)"', previous_tools))
+    practice_paths = {"/video/codec-convert", "/video/encoding-ladder", "/video/encoding-ladder/stream"}
+    assert previous_paths == paths - practice_paths
+    for path in practice_paths:
+        assert path in workbench
+
+
+def test_shared_sample(client, tmp_path, video_upload, monkeypatch):
+    monkeypatch.setenv("BIG_BUCK_BUNNY_PATH", str(tmp_path / "default.mp4"))
+    assert client.get("/video/sample").status_code == 404
+    sample = tmp_path / "BBB_1080p60_20s.mp4"
+    sample.write_bytes(video_upload["video"][1])
+    response = client.get("/video/sample")
+    assert response.content == sample.read_bytes()
+    assert response.headers["content-type"] == "video/mp4"
+    assert 'src="/video/sample"' in client.get("/ui/").text
+
+
+@pytest.mark.parametrize("route", [
+    "resolution?resolution=320x180", "chroma?sampling=4:2:0", "yuv-histogram",
+    "motion-vectors", "audio-tracks", "gop?g=24",
+])
+def test_tracked_video_tools(client, video_upload, tmp_path, monkeypatch, route):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    job = uuid4()
+    headers = {"X-Progress-Id": str(job)}
+    if route.startswith("resolution"):
+        headers["X-Measure-VMAF"] = "true"
+    result = client.post("/video/" + route, files=video_upload, headers=headers)
+    assert result.status_code == 200
+    assert client.get(f"/video/progress/{job}").status_code == 404
+    if not route.startswith("gop"):
+        metrics = json.loads(result.headers["X-Video-Metrics"])
+        assert metrics["width"] > 0 and metrics["seconds"] > 0
+        if route.startswith("resolution"):
+            assert "vmaf" in metrics
+
+
+def test_video_progress_reports_ffmpeg_time(client, video_upload, tmp_path):
+    source = tmp_path / "input.mp4"
+    source.write_bytes(video_upload["video"][1])
+    progress_id = uuid4()
+    url = f"/video/progress/{progress_id}"
+    with main.report_video_progress(progress_id, source) as report:
+        assert client.get(url).json() == {"percent": None, "finalizing": False}
+        report.write_text("out_time_us=10500000\nprogress=continue\n", encoding="ascii")
+        assert client.get(url).json() == {"percent": 50, "finalizing": False}
+        report.write_text("out_time_us=21000000\nprogress=end\n", encoding="ascii")
+        assert client.get(url).json() == {"percent": 100, "finalizing": True}
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("with_audio", [False, True])
+def test_stream_ladder_serves_hls_and_mp4_bundle(client, tmp_path, monkeypatch, with_audio):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path / "outputs"))
+    source = tmp_path / "clip.mp4"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=5:d=2"]
+    if with_audio:
+        command.extend(["-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac"])
+    subprocess.run([*command, "-c:v", "libx264", str(source)], check=True, timeout=30)
+    response = client.post(
+        "/video/encoding-ladder/stream", files={"video": (source.name, source.read_bytes())},
+        headers={"X-Progress-Id": str(uuid4())},
+    )
+    assert response.status_code == 200, response.text
+    urls = response.json()
+    playlist = client.get(urls["playlist_url"])
+    assert playlist.status_code == 200
+    assert playlist.headers["content-type"] == "application/vnd.apple.mpegurl"
+    base = urls["playlist_url"].rsplit("/", 1)[0]
+    for rendition in ("360p", "480p", "720p", "1080p"):
+        assert f"{rendition}/index.m3u8" in playlist.text
+        media = client.get(f"{base}/{rendition}/index.m3u8")
+        assert media.status_code == 200 and "#EXT-X-ENDLIST" in media.text
+        segment = next(line for line in media.text.splitlines() if line.endswith(".ts"))
+        result = client.get(f"{base}/{rendition}/{segment}")
+        assert result.status_code == 200 and result.content[0] == 0x47
+    download = client.get(urls["download_url"])
+    assert download.status_code == 200
+    with ZipFile(BytesIO(download.content)) as bundle:
+        assert set(bundle.namelist()) == {"360p.mp4", "480p.mp4", "720p.mp4", "1080p.mp4"}
+        assert client.get(f"{base}/720p.mp4").content == bundle.read("720p.mp4")
+    assert client.get(f"{base}/missing.ts").status_code == 404
+
+
+def test_studio_metrics(client, video_upload):
+    response = client.post("/video/codec-convert?codec=VP8", files=video_upload,
+                           headers={"X-Progress-Id": str(uuid4()), "X-Measure-VMAF": "true"})
+    assert response.status_code == 200
+    metrics = json.loads(response.headers["X-Video-Metrics"])
+    assert metrics["width"] == 128 and metrics["height"] == 72
+    assert metrics["bitrate"] > 0 and metrics["seconds"] > 0
+    assert metrics["vmaf"] is None or 0 <= metrics["vmaf"] <= 100
+
+
+def test_studio_cancellation(client, video_upload, tmp_path):
+    source = tmp_path / "input.mp4"
+    source.write_bytes(video_upload["video"][1])
+    progress_id = uuid4()
+    url = f"/video/progress/{progress_id}"
+    with pytest.raises(main.HTTPException) as error:
+        with main.report_video_progress(progress_id, source) as job:
+            job.write_text("frame=50\nout_time_us=10000000\nspeed=2x\nprogress=continue\n")
+            data = client.get(url).json()
+            assert data["frame"] == 50 and data["speed"] == 2 and data["eta"] == 6
+            assert client.delete(url).status_code == 200
+            assert job.cancel.is_set()
+    assert error.value.status_code == 409
+    assert client.delete(url).status_code == 404
 
 
 # Color
@@ -355,6 +489,7 @@ def test_video_gop(client, video_upload):
     ("VP9", "vp9", "opus", "webm"),
     ("H.265", "hevc", "aac", "mp4"),
     ("AV1", "av1", "opus", "webm"),
+    ("AV1 Speedrun", "av1", "aac", "mp4"),
 ])
 def test_convert_video(client, video_upload, tmp_path, codec, video_codec, audio_codec, ext):
     response = client.post("/video/codec-convert", params={"codec": codec}, files=video_upload)
@@ -382,7 +517,7 @@ def test_conversion_options_and_validation(client, video_upload):
     route = "/video/codec-convert"
     param = client.get("/openapi.json").json()["paths"][route]["post"]["parameters"][0]
     assert param["name"] == "codec" and param["required"]
-    assert param["schema"]["enum"] == ["VP8", "VP9", "H.265", "AV1"]
+    assert param["schema"]["enum"] == ["VP8", "VP9", "H.265", "AV1", "AV1 Speedrun"]
     assert client.post(route, files=video_upload).status_code == 422
     assert client.post(route, params={"codec": "bad"}, files=video_upload).status_code == 422
     assert client.post(route, params={"codec": "VP8"}, files={"video": b"invalid"}).status_code == 422

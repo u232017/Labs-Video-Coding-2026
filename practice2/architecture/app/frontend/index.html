@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Monster API | Home</title>
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="common.js"></script>
+    <script defer src="history.js"></script>
+</head>
+<body class="home">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/ui/"><img src="monster.svg" width="38" height="38" alt=""> Monster API</a>
+            <nav aria-label="Application links">
+                <span id="health" class="health" role="status"><span></span>Connecting</span>
+                <a href="/docs">API docs <span aria-hidden="true">↗</span></a>
+                <button id="theme" type="button" aria-label="Switch theme"></button>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <section class="hero" aria-label="Practice 2">
+            <video id="reel" muted loop playsinline src="/video/sample"></video>
+            <div class="hero-copy">
+                <p class="eyebrow">Practice 2 &nbsp; / &nbsp; Video coding</p>
+                <h1>Monster<br>Video Studio</h1>
+                <p>Compare codecs, build an encoding ladder and stream your video in four resolutions.</p>
+                <a class="launch" href="/ui/practice2.html">Open video studio <span aria-hidden="true">↗</span></a>
+            </div>
+            <div class="reel-controls">
+                <button id="reel-toggle" aria-label="Play preview">▶</button>
+                <a href="https://peach.blender.org/" title="Big Buck Bunny © 2008 Blender Foundation, CC BY 3.0. Resized excerpt.">Big Buck Bunny</a>
+                <time id="timecode">00:00</time>
+            </div>
+        </section>
+        <section class="category-section" aria-labelledby="previous-title">
+            <h2 id="previous-title" class="section-title">Choose a workspace</h2>
+            <div class="category-grid">
+                <a class="category-card" href="/ui/tools.html?category=color">
+                    <div class="category-heading"><span class="category-symbol color-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="10" cy="10" r="6"/><circle cx="22" cy="10" r="6"/><circle cx="16" cy="21" r="6"/></svg></span><span class="category-count">1 tool</span></div>
+                    <h2>Color</h2>
+                    <p>Convert RGB component values to YUV.</p>
+                    <span class="category-action">Open Color <span aria-hidden="true">→</span></span>
+                </a>
+                <a class="category-card" href="/ui/tools.html?category=images">
+                    <div class="category-heading"><span class="category-symbol image-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="4"/><circle cx="11" cy="12" r="2"/><path d="m4 23 7-6 4 3 6-7 8 9"/></svg></span><span class="category-count">3 tools</span></div>
+                    <h2>Images</h2>
+                    <p>Resize, change chroma subsampling and compare image codecs.</p>
+                    <span class="category-action">Open Images <span aria-hidden="true">→</span></span>
+                </a>
+                <a class="category-card" href="/ui/tools.html?category=jpeg">
+                    <div class="category-heading"><span class="category-symbol jpeg-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 13V4h9m6 0h9v9m0 6v9h-9m-6 0H4v-9"/><rect x="11" y="11" width="10" height="10" rx="2"/></svg></span><span class="category-count">1 tool</span></div>
+                    <h2>JPEG</h2>
+                    <p>Estimate mini-JPEG compression size and reconstruction quality.</p>
+                    <span class="category-action">Open JPEG <span aria-hidden="true">→</span></span>
+                </a>
+                <a class="category-card" href="/ui/tools.html?category=video">
+                    <div class="category-heading"><span class="category-symbol stream-symbol" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="4"/><path d="m13 11 8 5-8 5z"/></svg></span><span class="category-count">8 tools</span></div>
+                    <h2>Video</h2>
+                    <p>Convert resolution and chroma, inspect tracks and metadata, and visualize motion and histograms.</p>
+                    <span class="category-action">Open Video <span aria-hidden="true">→</span></span>
+                </a>
+            </div>
+        </section>
+        <section class="recent" hidden>
+            <h2>Recent conversions</h2>
+            <div id="history"></div>
+        </section>
+    </main>
+    <div class="credit">Preview from <a href="https://peach.blender.org/">Big Buck Bunny</a> © 2008 Blender Foundation.
+        Resized excerpt under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+    </div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import subprocess
+from .video_job import run_media
 
 
 def resize_output(converted, width, height, *, bitrate=None, copy_audio=False, display_ratio=None):
@@ -26,8 +26,8 @@ def resize_output(converted, width, height, *, bitrate=None, copy_audio=False, d
     ]
 
 
-def resize_video(source, converted, width, height, *, copy_audio=False, bitrate=None):
-    subprocess.run(
+def resize_video(source, converted, width, height, *, copy_audio=False, bitrate=None, progress=None):
+    run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error",
             "-protocol_whitelist", "file",
@@ -35,7 +35,6 @@ def resize_video(source, converted, width, height, *, copy_audio=False, bitrate=
             "-i", str(source), "-movflags", "+faststart",
             *resize_output(converted, width, height, copy_audio=copy_audio, bitrate=bitrate),
         ],
-        check=True,
-        capture_output=True,
+        progress=progress,
         timeout=300 if bitrate is None else 1800,
     )

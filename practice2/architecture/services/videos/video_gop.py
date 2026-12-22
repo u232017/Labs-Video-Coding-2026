@@ -2,10 +2,11 @@ import json
 import subprocess
 
 from .video_formats import VIDEO_FORMATS
+from .video_job import run_media
 
 
-def encode_video_gop(source, output, g, bf):
-    subprocess.run(
+def encode_video_gop(source, output, g, bf, *, progress=None):
+    run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
@@ -14,7 +15,7 @@ def encode_video_gop(source, output, g, bf):
             "-pix_fmt", "yuv420p", "-sc_threshold", "0",
             "-g", str(g), "-bf", str(bf), str(output),
         ],
-        check=True, capture_output=True, timeout=300,
+        progress=progress, timeout=300,
     )
 
 

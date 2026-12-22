@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Monster API | Tools</title>
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="common.js"></script>
+    <script defer src="video.js"></script>
+    <script defer src="tools.js"></script>
+    <script defer src="history.js"></script>
+    <script defer src="studio.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/ui/"><img src="monster.svg" width="38" height="38" alt=""> Monster API</a>
+            <nav aria-label="Application links">
+                <span id="health" class="health" role="status"><span></span>Connecting</span>
+                <a href="/docs">API docs <span aria-hidden="true">↗</span></a>
+                <button id="theme" type="button" aria-label="Switch theme"></button>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="page-title">
+            <p class="breadcrumb"><a href="/ui/">All workspaces</a><span aria-hidden="true">/</span><span id="breadcrumb-category"></span></p>
+            <h1 id="category-title">Tools</h1>
+            <p id="category-description"></p>
+        </div>
+        <div class="tool-layout">
+            <aside class="panel tool-sidebar">
+                <h2>Exercises</h2>
+                <nav id="tool-list" class="tool-list" aria-label="Exercises"></nav>
+            </aside>
+            <div class="tool-main">
+                <div class="operation-heading">
+                    <div>
+                        <h2 id="operation-title"></h2>
+                        <p id="operation-description"></p>
+                    </div>
+                    <code id="operation-route" class="endpoint-label"></code>
+                </div>
+                <div class="workspace tool-workspace">
+                    <section class="panel configuration" aria-labelledby="configuration-title">
+                        <h2 id="configuration-title">Configure</h2>
+                        <form id="tool-form">
+                            <fieldset id="upload-controls">
+                                <legend id="upload-legend">Source file</legend>
+                                <label class="upload-zone" id="drop-zone" for="tool-file">
+                                    <span class="upload-icon" aria-hidden="true">↑</span>
+                                    <strong id="file-name">Choose a file</strong>
+                                    <span id="file-details"></span>
+                                    <input id="tool-file" type="file">
+                                </label>
+                                <button type="button" class="text-button" id="sample">Use Big Buck Bunny · 20 s</button>
+                                <button type="button" class="text-button" id="remove-file" hidden>Remove file</button>
+                            </fieldset>
+                            <div id="parameters" class="form-fields"></div>
+                            <label id="remember-option" class="remember" hidden><input id="remember" type="checkbox" checked> Keep source and result in this browser</label>
+                            <button type="submit" class="primary" id="submit-tool">Run <span aria-hidden="true">→</span></button>
+                        </form>
+                        <section class="progress-section" aria-labelledby="progress-title">
+                            <div class="progress-heading">
+                                <h3 id="progress-title">Status</h3>
+                                <span id="elapsed">00:00</span>
+                            </div>
+                            <progress id="progress" max="100" value="0" aria-label="Request progress"></progress>
+                            <div class="progress-detail"><span id="status" role="status">Ready</span><span id="percentage"></span></div>
+                            <p id="live-stats"></p>
+                            <button class="secondary" type="button" id="cancel" hidden>Cancel conversion</button>
+                            <p id="error" class="error" role="alert" hidden></p>
+                        </section>
+                    </section>
+                    <section class="panel playback" aria-labelledby="result-title">
+                        <div class="player-header">
+                            <div>
+                                <h2 id="result-title">Result</h2>
+                                <p id="result-subtitle">Run the selected exercise to see its output.</p>
+                            </div>
+                            <span id="result-type" class="result-type" hidden></span>
+                        </div>
+                        <div id="video-panel" hidden></div>
+                        <div id="result-content" class="tool-result"></div>
+                        <div class="result-footer">
+                            <div>
+                                <h3 id="result-name">Output file</h3>
+                                <p id="result-details">Download becomes available once processing finishes.</p>
+                            </div>
+                            <a class="download disabled" id="download" aria-disabled="true">Download <span aria-hidden="true">↓</span></a>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+        <section class="recent" hidden>
+            <h2>Recent conversions</h2>
+            <p>Up to five results stored in this browser.</p>
+            <div id="history"></div>
+        </section>
+    </main>
+</body>
+</html>

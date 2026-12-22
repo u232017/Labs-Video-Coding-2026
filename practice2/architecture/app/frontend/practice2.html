@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Monster API | Video workbench</title>
+    <link rel="stylesheet" href="styles.css?v=av1-2">
+    <script defer src="common.js"></script>
+    <script defer src="vendor/hls.min.js"></script>
+    <script defer src="video.js"></script>
+    <script defer src="app.js?v=av1-2"></script>
+    <script defer src="history.js"></script>
+    <script defer src="studio.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/ui/"><img src="monster.svg" width="38" height="38" alt=""> Monster API</a>
+            <nav aria-label="Application links">
+                <span id="health" class="health" role="status"><span></span>Connecting</span>
+                <a href="/docs">API docs <span aria-hidden="true">↗</span></a>
+                <button id="theme" type="button" aria-label="Switch theme"></button>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="page-title">
+            <p class="breadcrumb"><a href="/ui/">All workspaces</a><span aria-hidden="true">/</span> Practice 2</p>
+            <h1>Video workbench</h1>
+            <p>Transcode a video or create an adaptive HLS stream.</p>
+        </div>
+
+        <div class="workspace">
+            <section class="panel configuration" aria-labelledby="configuration-title">
+                <h2 id="configuration-title">Configure output</h2>
+                <form id="conversion-form">
+                    <fieldset>
+                        <legend>Source video</legend>
+                        <label class="upload-zone" id="drop-zone" for="video-file">
+                            <span class="upload-icon" aria-hidden="true">↑</span>
+                            <strong id="file-name">Choose a video</strong>
+                            <span id="file-details">or drag it here · Up to 256 MiB</span>
+                            <input id="video-file" type="file" accept="video/*,.mkv,.mov,.avi,.mp4,.webm" required>
+                        </label>
+                        <button type="button" class="text-button" id="sample">Use Big Buck Bunny · 20 s</button>
+                    </fieldset>
+
+                    <fieldset id="mode-controls">
+                        <legend>Processing mode</legend>
+                        <div class="mode-switch">
+                            <label><input type="radio" name="mode" value="codec" checked> Codec converter</label>
+                            <label><input type="radio" name="mode" value="ladder"> Encoding ladder</label>
+                        </div>
+                    </fieldset>
+
+                    <fieldset id="codec-controls">
+                        <legend>Target codec</legend>
+                        <div class="codec-grid">
+                            <label><input type="radio" name="codec" value="VP8" checked><strong>VP8</strong><small>WebM · Opus</small></label>
+                            <label><input type="radio" name="codec" value="VP9"><strong>VP9</strong><small>WebM · Opus</small></label>
+                            <label><input type="radio" name="codec" value="H.265"><strong>H.265</strong><small>MP4 · AAC</small></label>
+                            <label><input type="radio" name="codec" value="AV1"><strong>AV1</strong><small id="av1-format">WebM · Opus</small></label>
+                        </div>
+                        <label id="speedrun-option" class="score-option">
+                            <input id="speedrun" type="checkbox"> Make it Speedrun
+                            <small>SVT-AV1 · MP4 · AAC</small>
+                        </label>
+                        <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
+                    </fieldset>
+
+                    <div class="ladder-settings" id="ladder-controls" hidden>
+                        <h3>Encoding ladder</h3>
+                        <table>
+                            <thead><tr><th>Resolution</th><th>Target bitrate</th></tr></thead>
+                            <tbody>
+                                <tr><td>1080p</td><td>5,000 kb/s</td></tr>
+                                <tr><td>720p</td><td>2,800 kb/s</td></tr>
+                                <tr><td>480p</td><td>1,400 kb/s</td></tr>
+                                <tr><td>360p</td><td>700 kb/s</td></tr>
+                            </tbody>
+                        </table>
+                        <p>H.264 / AAC, with HLS quality switching and a downloadable MP4 bundle.</p>
+                        <label class="form-field" for="ladder-output">
+                            <span>Output</span>
+                            <select id="ladder-output">
+                                <option value="stream">Adaptive HLS + MP4 bundle</option>
+                                <option value="zip">MP4 bundle only</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <label class="remember"><input id="remember" type="checkbox" checked> Keep source and result in this browser</label>
+                    <button class="primary" type="submit" id="submit-button" disabled>Convert video <span aria-hidden="true">→</span></button>
+                </form>
+
+                <section class="progress-section" aria-labelledby="progress-title">
+                    <div class="progress-heading">
+                        <h3 id="progress-title">Status</h3>
+                        <span id="elapsed">00:00</span>
+                    </div>
+                    <progress id="progress" max="100" value="0" aria-label="Current processing stage progress"></progress>
+                    <div class="progress-detail">
+                        <span id="status" role="status">Ready for upload</span>
+                        <span id="percentage"></span>
+                    </div>
+                    <p id="live-stats"></p>
+                    <button id="cancel" class="secondary" type="button" hidden>Cancel conversion</button>
+                    <p id="error" class="error" role="alert" hidden></p>
+                </section>
+            </section>
+
+            <section class="panel playback" aria-labelledby="player-title">
+                <div class="player-header">
+                    <div>
+                        <h2 id="player-title">Preview</h2>
+                        <p id="player-subtitle">Your result will appear here.</p>
+                    </div>
+                    <span id="result-type" class="result-type" hidden></span>
+                </div>
+                <div id="video-panel"></div>
+                <div class="result-footer">
+                    <div>
+                        <h3 id="result-name">Output file</h3>
+                        <p id="result-details">Download becomes available once processing finishes.</p>
+                    </div>
+                    <a class="download disabled" id="download" aria-disabled="true">Download <span aria-hidden="true">↓</span></a>
+                </div>
+            </section>
+        </div>
+        <section class="recent" hidden>
+            <h2>Recent conversions</h2>
+            <p>Up to five results stored in this browser.</p>
+            <div id="history"></div>
+        </section>
+    </main>
+</body>
+</html>

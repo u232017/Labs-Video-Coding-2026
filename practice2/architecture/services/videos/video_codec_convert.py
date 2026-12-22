@@ -1,17 +1,21 @@
+import json
 import subprocess
 from fractions import Fraction
 from tempfile import TemporaryFile
+from time import monotonic
 from typing import Literal
 
 from .video_formats import VIDEO_FORMATS
+from .video_job import run_media
 from .video_metadata import probe_metadata
 
 
-VideoCodec = Literal["VP8", "VP9", "H.265", "AV1"]
+VideoCodec = Literal["VP8", "VP9", "H.265", "AV1", "AV1 Speedrun"]
 ENCODERS = {
     "VP8": ["libvpx", "-deadline", "good", "-cpu-used", "5", "-b:v", "2M"],
     "VP9": ["libvpx-vp9", "-cpu-used", "5", "-crf", "32", "-b:v", "0"],
     "H.265": ["libx265", "-preset", "fast", "-crf", "26", "-tag:v", "hvc1"],
+    "AV1 Speedrun": ["libsvtav1", "-preset", "11", "-crf", "38", "-svtav1-params", "fast-decode=1"],
     "AV1": ["libaom-av1", "-cpu-used", "8", "-crf", "32", "-b:v", "0"],
 }
 
@@ -31,7 +35,7 @@ def _video_bitrate(path, stream, duration):
     return round(total * 8 / duration)
 
 
-def _write_properties(encoded, output, codec):
+def _write_properties(encoded, output, codec, progress):
     info = probe_metadata(encoded, "-show_streams", "-show_format")
     video = info["streams"][0]
     audio = next((s["codec_name"] for s in info["streams"] if s["codec_type"] == "audio"), "none")
@@ -43,32 +47,69 @@ def _write_properties(encoded, output, codec):
         f"{codec} | {video['width']}x{video['height']} | {fps:g} fps | "
         f"Video: {bitrate} bps | Duration: {duration:.3f} s | Audio: {audio.upper()}"
     )
-    options = (["-movflags", "+faststart", "-tag:v", "hvc1"] if output.suffix == ".mp4"
-               else ["-metadata:s:v:0", f"BPS={bitrate}"])
-    subprocess.run(
+    options = ["-movflags", "+faststart"]
+    if codec == "H.265":
+        options.extend(["-tag:v", "hvc1"])
+    elif output.suffix == ".webm":
+        options = ["-metadata:s:v:0", f"BPS={bitrate}"]
+    run_media(
         ["ffmpeg", "-nostdin", "-v", "error", "-i", str(encoded), "-map", "0",
          "-c", "copy", "-metadata", f"comment={summary}", *options, str(output)],
-        check=True, capture_output=True, timeout=60,
+        progress=progress, timeout=60,
     )
+    return {"fps": fps, "bitrate": bitrate, "width": video["width"], "height": video["height"]}
 
 
-def convert_video(source, directory, codec: VideoCodec):
-    extension, audio = ("mp4", "aac") if codec == "H.265" else ("webm", "libopus")
-    output = directory / f"converted_{codec.lower().replace('.', '')}.{extension}"
+def measure_quality(source, output, progress):
+    # Compare corresponding frames after normalizing the reference dimensions.
+    width, height = progress.metrics["width"], progress.metrics["height"]
+    fps = progress.metrics["fps"] or 30
+    timeline = f"settb=AVTB,setpts=N/({fps}*TB)"
+    progress.stage = "quality"
+    command = ["ffmpeg", "-nostdin", "-v", "error"]
+    for path in (output, source):
+        command.extend(["-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS, "-i", str(path.resolve())])
+    command.extend([
+        "-lavfi", f"[0:v]{timeline}[dist];[1:v]scale={width}:{height},"
+                  f"{timeline}[ref];[dist][ref]libvmaf=log_fmt=json:log_path=score.json:n_threads=4",
+        "-an", "-f", "null", "-",
+    ])
+    try:
+        run_media(command, cwd=output.parent, progress=progress, timeout=300)
+        report = json.loads((output.parent / "score.json").read_bytes())
+        return round(report["pooled_metrics"]["vmaf"]["mean"], 2)
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError):
+        return None  # The conversion is still useful on FFmpeg builds without libvmaf.
+
+
+def convert_video(source, directory, codec: VideoCodec, *, progress=None, quality=False):
+    extension, audio = ("mp4", "aac") if codec in ("H.265", "AV1 Speedrun") else ("webm", "libopus")
+    speedrun = codec == "AV1 Speedrun"
+    slug = codec.lower().replace(".", "").replace(" ", "_")
+    output = directory / f"converted_{slug}.{extension}"
     encoded = output.with_name(f"encoded_{output.name}")
-    subprocess.run(
+    start = monotonic()
+    run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
+            *(["-progress", str(progress)] if progress is not None else []),
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
             "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
-            "-c:v", *ENCODERS[codec], "-threads:v", "4",
-            "-c:a", audio, "-ac", "2", "-b:a", "128k", str(encoded),
+            "-c:v", *ENCODERS[codec],
+            *([] if speedrun else ["-threads:v", "4"]),
+            "-c:a", audio, "-ac", "2", "-b:a", "128k",
+            str(encoded),
         ],
-        check=True, capture_output=True, timeout=300,
+        progress=progress, timeout=300,
     )
     try:
-        _write_properties(encoded, output, codec)
+        seconds = monotonic() - start
+        metrics = _write_properties(encoded, output, codec, progress)
+        if progress is not None:
+            progress.metrics.update(metrics, seconds=round(seconds, 3))
+            if quality:
+                progress.metrics["vmaf"] = measure_quality(source, output, progress)
     finally:
         encoded.unlink(missing_ok=True)
     return output
