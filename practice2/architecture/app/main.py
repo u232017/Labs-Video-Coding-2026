@@ -762,7 +762,13 @@ def encoding_ladder_stream(
 @app.get("/streams/{stream_id}/{asset:path}", include_in_schema=False)
 def get_stream_asset(stream_id: UUID, asset: str):
     directory = (stream_output_dir() / stream_id.hex).resolve()
-    if asset in {f"{height}p.mp4" for _, height, _ in LADDER}:
+    ladder_mp4_assets = {f"{height}p.mp4" for _, height, _ in LADDER}
+
+    asset_path = Path(asset)
+    if asset_path.is_absolute() or ".." in asset_path.parts:
+        raise HTTPException(404, "Stream asset not found")
+
+    if asset in ladder_mp4_assets:
         archive = directory / "encoding-ladder.zip"
         if not archive.is_file():
             raise HTTPException(404, "Stream asset not found")
@@ -774,6 +780,14 @@ def get_stream_asset(stream_id: UUID, asset: str):
         return StreamingResponse(chunks(), media_type="video/mp4", headers={
             "Content-Disposition": f'attachment; filename="{asset}"',
         })
+
+    if "/" in asset or "\\" in asset:
+        raise HTTPException(404, "Stream asset not found")
+
+    allowed_named_assets = {"master.m3u8", "encoding-ladder.zip"}
+    if asset not in allowed_named_assets and not asset.endswith(".ts"):
+        raise HTTPException(404, "Stream asset not found")
+
     target = (directory / asset).resolve()
     media_types = {
         ".m3u8": "application/vnd.apple.mpegurl",
