@@ -8,16 +8,46 @@ Labs repository for the **Video Coding** subject from the 2026-27 course.
 - [Seminar 2](seminar2/README.md) introduces video processing and analysis with FFmpeg and FFprobe.
 - [Practice 2](#practice-2) builds on the Seminar 2 API and includes our agent setup and task logs.
 
-## Usage
+## Quick start — run the web app locally
 
-Clone the repository and run the commands below from its root.
+### 1. Download the project
+
+Open a terminal and run these commands with Git installed.
 
 ```bash
 git clone https://github.com/u232017/Labs-Video-Coding-2026.git
 cd Labs-Video-Coding-2026
 ```
 
-Follow the [local web setup](#run-practice-2) to start Practice 2 and process your own video.
+Alternatively, [download the ZIP](https://github.com/u232017/Labs-Video-Coding-2026/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing this README and `practice2`.
+
+### 2. Start the server
+
+Start Docker Desktop and wait for the engine to be ready. Make sure port 8000 is free. The containers include Python, FFmpeg and FFprobe. If you prefer to run Python directly, follow [Option B](#option-b--python-without-docker) and then continue to step 3.
+
+```sh
+docker compose -f practice2/architecture/compose.yaml up --build -d --wait
+```
+
+The first build needs an internet connection and may take several minutes. Once the command finishes, open [the health check](http://127.0.0.1:8000/health). You should see `{"status":"ok"}`.
+
+### 3. Open and use the website
+
+Open **[http://127.0.0.1:8000/ui/](http://127.0.0.1:8000/ui/)** in your browser. The root address opens the API documentation. The website is served under `/ui/`.
+
+1. Click **Open video studio** or go directly to [Practice 2](http://127.0.0.1:8000/ui/practice2.html).
+2. Click **Upload a file**. Choose your own MP4 or select the included seven-second clip at `practice2/architecture/app/frontend/bunny.mp4`.
+3. Select **VP9**, click **Convert video** and wait for the WebM result. You can play it or download it.
+
+The website works without the separate 20-second Big Buck Bunny file.
+
+### 4. Stop the server
+
+For Docker, run the following command from the project root. For Python, press Ctrl+C in the terminal running Uvicorn.
+
+```sh
+docker compose -f practice2/architecture/compose.yaml down
+```
 
 ## Author
 
@@ -99,7 +129,7 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 
 **Bring your own video.** The web app starts without a video, but you need to supply an input file to run a conversion. A short MP4 with H.264 video is a good first test. The 20-second Big Buck Bunny clip is excluded from Git.
 
-1. Clone the repository using the [commands above](#usage) and open PowerShell in the repository root.
+1. [Download the project](#1-download-the-project) and open PowerShell in the repository root.
 2. Choose one setup below. Both serve the web interface and API on port 8000.
 3. Once the server is ready, follow [Convert your first video](#convert-your-first-video).
 
@@ -117,7 +147,7 @@ Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `pract
 
 #### Option B — Python without Docker
 
-Install Python 3.12 and make sure `ffmpeg` and `ffprobe` are on your PATH. Stop the Docker API first if it occupies port 8000.
+Install Python 3.12 or 3.13 and make sure `ffmpeg` and `ffprobe` are on your PATH. The following PowerShell setup was tested with Python 3.13.12 on Windows. Stop the Docker API first if it occupies port 8000.
 
 ```powershell
 python --version
