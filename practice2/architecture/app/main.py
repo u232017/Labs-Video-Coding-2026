@@ -769,16 +769,15 @@ def get_stream_asset(stream_id: UUID, asset: str):
         return StreamingResponse(chunks(), media_type="video/mp4", headers={
             "Content-Disposition": f'attachment; filename="{asset}"',
         })
-    asset_path = Path(asset)
-    if asset_path.is_absolute() or ".." in asset_path.parts:
-        raise HTTPException(404, "Stream asset not found")
-    target = (directory / asset_path).resolve()
+    target = (directory / asset).resolve()
     media_types = {
         ".m3u8": "application/vnd.apple.mpegurl",
         ".ts": "video/mp2t",
         ".zip": "application/zip",
     }
-    if not target.is_relative_to(directory) or target.suffix not in media_types or not target.is_file():
+    if not target.is_relative_to(directory):
+        raise HTTPException(404, "Stream asset not found")
+    if target.suffix not in media_types or not target.is_file():
         raise HTTPException(404, "Stream asset not found")
     return FileResponse(
         target, media_type=media_types[target.suffix],
