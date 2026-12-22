@@ -174,16 +174,11 @@ $("cancel").onclick = async () => {
 async function requestVideo(url, file, mode) {
     const progressId = crypto.randomUUID();
     activeJob = {id: progressId};
-    const started = performance.now();
-    $("elapsed").textContent = "00:00";
+    const elapsedTimer = startElapsedTimer();
     $("cancel").hidden = false;
     $("cancel").disabled = false;
     stage = "upload";
     updateProgress("Uploading video", 0);
-    const elapsedTimer = setInterval(() => {
-        const seconds = Math.floor((performance.now() - started) / 1000);
-        $("elapsed").textContent = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
-    }, 250);
     const progressTimer = setInterval(() => pollProgress(progressId, mode), 600);
 
     try {

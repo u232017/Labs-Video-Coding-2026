@@ -129,6 +129,18 @@ def request_ffmpeg(worker_url, route, pixels, media_type="image/jpeg", **params)
     return Response(response.content, media_type=media_type)
 
 
+def render_local_image(pixels, convert, error_message):
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "input.png"
+        output = Path(directory) / "output.jpg"
+        pixels.save(source)
+        try:
+            convert(source, output=output)
+        except subprocess.CalledProcessError as error:
+            raise HTTPException(500, error_message) from error
+        return Response(output.read_bytes(), media_type="image/jpeg")
+
+
 @image_routes.post("/images/resize", include_in_schema=False)
 @image_routes.post(
     "/image/resize",
@@ -149,15 +161,10 @@ def resize_image(
     if worker_url := getenv("FFMPEG_URL"):
         return request_ffmpeg(worker_url, "/image/resize", pixels, factor=factor, algorithm=algorithm)
 
-    with TemporaryDirectory() as directory:
-        source = Path(directory) / "input.png"
-        output = Path(directory) / "output.jpg"
-        pixels.save(source)
-        try:
-            image_resize(int(factor), source, algorithm, output=output)
-        except subprocess.CalledProcessError as error:
-            raise HTTPException(500, "FFmpeg could not resize the image") from error
-        return Response(output.read_bytes(), media_type="image/jpeg")
+    return render_local_image(
+        pixels, partial(image_resize, int(factor), algorithm=algorithm),
+        "FFmpeg could not resize the image",
+    )
 
 
 @image_routes.post(
@@ -172,15 +179,10 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
     if worker_url := getenv("FFMPEG_URL"):
         return request_ffmpeg(worker_url, "/image/chroma", pixels, sampling=sampling)
 
-    with TemporaryDirectory() as directory:
-        source = Path(directory) / "input.png"
-        output = Path(directory) / "output.jpg"
-        pixels.save(source)
-        try:
-            change_chroma_sampling(source, output, sampling)
-        except subprocess.CalledProcessError as error:
-            raise HTTPException(500, "FFmpeg could not change chroma sampling") from error
-        return Response(output.read_bytes(), media_type="image/jpeg")
+    return render_local_image(
+        pixels, partial(change_chroma_sampling, sampling=sampling),
+        "FFmpeg could not change chroma sampling",
+    )
 
 
 @image_routes.post("/jpeg/encode", tags=["JPEG"], summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
@@ -217,6 +219,50 @@ def sample_video():
     return FileResponse(sample, media_type="video/mp4")
 
 
+def validate_video_upload(video):
+    if video is not None and video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file exceeds the upload size limit")
+
+
+def save_video_upload(video, directory):
+    source = Path(directory) / "input"
+    with source.open("wb") as file:
+        copyfileobj(video.file, file)
+    return source
+
+
+@contextmanager
+def video_errors(invalid, timed_out, unavailable, *, invalid_errors=(subprocess.CalledProcessError, ValueError)):
+    """Translate local media processing errors using the endpoint's messages."""
+    try:
+        yield
+    except invalid_errors as error:
+        raise HTTPException(422, invalid) from error
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(504, timed_out) from error
+    except OSError as error:
+        raise HTTPException(500, unavailable) from error
+
+
+@contextmanager
+def download_directory(video):
+    """On success, the download response takes ownership of this directory."""
+    validate_video_upload(video)
+    directory = TemporaryDirectory()
+    try:
+        yield directory
+    except BaseException:
+        directory.cleanup()
+        raise
+
+
+def download_file(directory, output, headers=None, *, media_type="video/mp4", filename=None):
+    return FileResponse(
+        output, media_type=media_type, filename=filename or output.name,
+        headers=headers, background=BackgroundTask(directory.cleanup),
+    )
+
+
 def process_video_tool(source, output, operation, progress_id, *, quality=False, clip_seconds=None):
     """Run a video operation and return metrics only for tracked browser requests."""
     if progress_id is None and not quality:
@@ -235,6 +281,14 @@ def process_video_tool(source, output, operation, progress_id, *, quality=False,
         if quality:
             job.metrics["vmaf"] = measure_quality(source, output, job)
         return {"X-Video-Metrics": json.dumps(job.metrics)}
+
+
+def render_video_download(video, operation, filename, progress_id):
+    with download_directory(video) as directory:
+        source = save_video_upload(video, directory.name)
+        output = source.with_name(filename)
+        headers = process_video_tool(source, output, partial(operation, source, output), progress_id)
+        return download_file(directory, output, headers)
 
 
 @app.post(
@@ -260,35 +314,24 @@ def video_resolution(
     elif resolution is not None or width is None or height is None:
         raise HTTPException(422, "Choose a resolution or specify both width and height")
 
-    if video is not None and video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
+    validate_video_upload(video)
 
     source = Path(getenv("BIG_BUCK_BUNNY_PATH", str(BIG_BUCK_BUNNY)))
     if video is None and not source.is_file():
         raise HTTPException(503, "Big Buck Bunny source video is unavailable")
 
-    def _ensure_within_base(base_dir: Path, candidate: Path) -> Path:
-        resolved_base = base_dir.resolve()
-        resolved_candidate = candidate.resolve()
-        try:
-            resolved_candidate.relative_to(resolved_base)
-        except ValueError as error:
-            raise HTTPException(400, "Invalid output path") from error
-        return resolved_candidate
-
     name = "BigBuckBunny" if video is None else "video"
     download_filename = f"{name}_{width}x{height}.mp4"
     internal_filename = f"video_{uuid4().hex}.mp4"
     output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR))).resolve()
-    output_candidate = output_dir / internal_filename
-    output = _ensure_within_base(output_dir, output_candidate)
+    output = (output_dir / internal_filename).resolve()
+    if not output.is_relative_to(output_dir):
+        raise HTTPException(400, "Invalid output path")
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output_dir) as directory:
             if video is not None:
-                source = Path(directory) / "input"
-                with source.open("wb") as file:
-                    copyfileobj(video.file, file)
+                source = save_video_upload(video, directory)
 
             converted = Path(directory) / internal_filename
             resize = partial(resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
@@ -320,55 +363,39 @@ def change_video_chroma(
     quality: bool = Header(False, alias="X-Measure-VMAF", include_in_schema=False),
 ):
     """Re-encode the uploaded video as an MP4 with the requested chroma subsampling."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    directory = TemporaryDirectory()
-    output = Path(directory.name) / "output.mp4"
-    download = None
     try:
-        headers = {}
-        if not progress_id and not quality and (worker_url := getenv("FFMPEG_URL")):
-            with httpx.stream(
-                "POST", f"{worker_url}/video/chroma",
-                params={"sampling": sampling},
-                files={"video": ("input", video.file, "application/octet-stream")},
-                timeout=310, trust_env=False,
-            ) as response:
-                if response.status_code in (422, 504):
-                    raise HTTPException(response.status_code, "FFmpeg could not convert the video")
-                response.raise_for_status()
-                with output.open("wb") as file:
-                    for chunk in response.iter_bytes():
-                        file.write(chunk)
-        else:
-            source = Path(directory.name) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            headers = process_video_tool(
-                source, output, partial(change_video_chroma_sampling, source, output, sampling), progress_id, quality=quality,
-            )
-
-        download = FileResponse(
-            output, media_type="video/mp4", filename="chroma.mp4",
-            headers=headers, background=BackgroundTask(directory.cleanup),
-        )
-        return download
+        with download_directory(video) as directory:
+            output = Path(directory.name) / "output.mp4"
+            headers = {}
+            if not progress_id and not quality and (worker_url := getenv("FFMPEG_URL")):
+                with httpx.stream(
+                    "POST", f"{worker_url}/video/chroma",
+                    params={"sampling": sampling},
+                    files={"video": ("input", video.file, "application/octet-stream")},
+                    timeout=310, trust_env=False,
+                ) as response:
+                    if response.status_code in (422, 504):
+                        raise HTTPException(response.status_code, "FFmpeg could not convert the video")
+                    response.raise_for_status()
+                    with output.open("wb") as file:
+                        for chunk in response.iter_bytes():
+                            file.write(chunk)
+            else:
+                source = save_video_upload(video, directory.name)
+                headers = process_video_tool(
+                    source, output, partial(change_video_chroma_sampling, source, output, sampling), progress_id, quality=quality,
+                )
+            return download_file(directory, output, headers, filename="chroma.mp4")
     except subprocess.CalledProcessError as error:
         raise HTTPException(422, "Expected a readable video that FFmpeg can convert") from error
     except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
         raise HTTPException(504, "Video conversion timed out") from error
     except httpx.HTTPError as error:
         raise HTTPException(502, "FFmpeg service could not process the video") from error
-    finally:
-        # FileResponse owns cleanup after a successful conversion.
-        if download is None:
-            directory.cleanup()
 
 
 def inspect_uploaded_metadata(video, route, reader, *, params=None):
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
+    validate_video_upload(video)
 
     try:
         if worker_url := getenv("FFMPEG_URL"):
@@ -384,10 +411,7 @@ def inspect_uploaded_metadata(video, route, reader, *, params=None):
             return Response(response.content, media_type="application/json")
 
         with TemporaryDirectory() as directory:
-            source = Path(directory) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            return reader(source)
+            return reader(save_video_upload(video, directory))
     except (subprocess.CalledProcessError, ValueError) as error:
         raise HTTPException(422, "Expected a readable file with a video stream") from error
     except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
@@ -422,38 +446,21 @@ def video_audio_tracks(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id", include_in_schema=False),
 ):
     """Download a 20-second MP4 with AAC, MP3, and AC-3 tracks and its FFprobe report."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    directory = TemporaryDirectory()
-    source = Path(directory.name) / "input"
-    output = Path(directory.name) / "video_20s.mp4"
-    report = output.with_suffix(".ffprobe.json")
-    archive = output.with_suffix(".zip")
-    download = None
-    try:
-        with source.open("wb") as file:
-            copyfileobj(video.file, file)
+    with video_errors(
+        "Expected a readable video with audio and at least 20 seconds of footage",
+        "Video packaging timed out", "Could not package or inspect the video clip",
+    ), download_directory(video) as directory:
+        source = save_video_upload(video, directory.name)
+        output = source.with_name("video_20s.mp4")
+        report = output.with_suffix(".ffprobe.json")
+        archive = output.with_suffix(".zip")
         headers = process_video_tool(
             source, output, partial(package_audio_tracks, source, output, report), progress_id, clip_seconds=20,
         )
         with ZipFile(archive, "w") as bundle:
             bundle.write(output, output.name)
             bundle.write(report, report.name)
-        download = FileResponse(
-            archive, media_type="application/zip", filename=archive.name,
-            headers=headers, background=BackgroundTask(directory.cleanup),
-        )
-        return download
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video packaging timed out") from error
-    except (ValueError, subprocess.CalledProcessError) as error:
-        raise HTTPException(422, "Expected a readable video with audio and at least 20 seconds of footage") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not package or inspect the video clip") from error
-    finally:
-        if download is None:
-            directory.cleanup()
+        return download_file(directory, archive, headers, media_type="application/zip")
 
 
 @app.post(
@@ -463,21 +470,12 @@ def video_audio_tracks(
 )
 def video_tracks(video: UploadFile):
     """Return the track count, type, and codec for an uploaded MP4."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    try:
-        with TemporaryDirectory() as directory:
-            source = Path(directory) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            return read_mp4_tracks(source)
-    except subprocess.CalledProcessError as error:
-        raise HTTPException(422, "Expected a readable MP4 file") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video track lookup timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not read video tracks") from error
+    validate_video_upload(video)
+    with video_errors(
+        "Expected a readable MP4 file", "Video track lookup timed out", "Could not read video tracks",
+        invalid_errors=(subprocess.CalledProcessError,),
+    ), TemporaryDirectory() as directory:
+        return read_mp4_tracks(save_video_upload(video, directory))
 
 
 @app.post(
@@ -496,35 +494,11 @@ def video_motion_vectors(
 
     Arrows start at grid cell centers. Yellow shows scene motion, and cyan shows local motion.
     """
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    directory = TemporaryDirectory()
-    source = Path(directory.name) / "input"
-    output = Path(directory.name) / "motion_vectors.mp4"
-    download = None
-    try:
-        with source.open("wb") as file:
-            copyfileobj(video.file, file)
-        headers = process_video_tool(
-            source, output, partial(visualize_motion_vectors, source, output), progress_id,
-        )
-        download = FileResponse(
-            output,
-            media_type="video/mp4",
-            filename=output.name,
-            headers=headers, background=BackgroundTask(directory.cleanup),
-        )
-        return download
-    except (ValueError, subprocess.CalledProcessError) as error:
-        raise HTTPException(422, "Expected a readable H.264 video") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Motion vector visualization timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not create the motion vector visualization") from error
-    finally:
-        if download is None:
-            directory.cleanup()
+    with video_errors(
+        "Expected a readable H.264 video", "Motion vector visualization timed out",
+        "Could not create the motion vector visualization",
+    ):
+        return render_video_download(video, visualize_motion_vectors, "motion_vectors.mp4", progress_id)
 
 
 @app.post(
@@ -540,35 +514,11 @@ def video_yuv_histogram(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id", include_in_schema=False),
 ):
     """Return an MP4 with side-by-side Y, U, and V histograms for each frame."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    directory = TemporaryDirectory()
-    source = Path(directory.name) / "input"
-    output = Path(directory.name) / "yuv_histogram.mp4"
-    download = None
-    try:
-        with source.open("wb") as file:
-            copyfileobj(video.file, file)
-        headers = process_video_tool(
-            source, output, partial(render_yuv_histogram, source, output), progress_id,
-        )
-        download = FileResponse(
-            output,
-            media_type="video/mp4",
-            filename=output.name,
-            headers=headers, background=BackgroundTask(directory.cleanup),
-        )
-        return download
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "YUV histogram conversion timed out") from error
-    except subprocess.CalledProcessError as error:
-        raise HTTPException(422, "Expected a readable file with a video stream") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not render the YUV histogram") from error
-    finally:
-        if download is None:
-            directory.cleanup()
+    with video_errors(
+        "Expected a readable file with a video stream", "YUV histogram conversion timed out",
+        "Could not render the YUV histogram", invalid_errors=(subprocess.CalledProcessError,),
+    ):
+        return render_video_download(video, render_yuv_histogram, "yuv_histogram.mp4", progress_id)
 
 
 @app.post(
@@ -584,29 +534,21 @@ def video_gop(
     bf: int | None = Query(None, ge=0, le=16, description="Maximum consecutive B-frames (default when encoding: 3)."),
 ):
     """Inspect the upload as-is, or re-encode with H.264 when g or bf is supplied."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
+    validate_video_upload(video)
+    with video_errors(
+        "Expected a readable file with video frames", "Video encoding or frame lookup timed out",
+        "Could not read video frames",
+    ), TemporaryDirectory() as directory:
+        source = save_video_upload(video, directory)
+        if g is None and bf is None:
+            return read_video_gop(source)
 
-    try:
-        with TemporaryDirectory() as directory:
-            source = Path(directory) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            if g is None and bf is None:
-                return read_video_gop(source)
-
-            g = 48 if g is None else g
-            bf = 3 if bf is None else bf
-            output = Path(directory) / "encoded.mp4"
-            with report_video_progress(progress_id, source) as job:
-                encode_video_gop(source, output, g, bf, progress=job)
-            return {"g": g, "bf": bf, **read_video_gop(output)}
-    except (subprocess.CalledProcessError, ValueError) as error:
-        raise HTTPException(422, "Expected a readable file with video frames") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video encoding or frame lookup timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not read video frames") from error
+        g = 48 if g is None else g
+        bf = 3 if bf is None else bf
+        output = source.with_name("encoded.mp4")
+        with report_video_progress(progress_id, source) as job:
+            encode_video_gop(source, output, g, bf, progress=job)
+        return {"g": g, "bf": bf, **read_video_gop(output)}
 
 
 @app.post(
@@ -696,32 +638,14 @@ def cancel_conversion(progress_id: UUID):
 
 
 def video_download(video, convert, media_type=None, progress_id=None):
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
-
-    directory = TemporaryDirectory()
-    download = None
-    try:
-        source = Path(directory.name) / "input"
-        with source.open("wb") as file:
-            copyfileobj(video.file, file)
+    with video_errors(
+        "Could not convert the uploaded video", "Video conversion timed out", "Video conversion unavailable",
+    ), download_directory(video) as directory:
+        source = save_video_upload(video, directory.name)
         with report_video_progress(progress_id, source) as progress:
             output = convert(source, source.parent, progress=progress) if progress else convert(source, source.parent)
-        download = FileResponse(
-            output, headers={"X-Video-Metrics": json.dumps(progress.metrics)} if progress else None,
-            filename=output.name, media_type=media_type or f"video/{output.suffix[1:]}",
-            background=BackgroundTask(directory.cleanup),
-        )
-        return download
-    except (subprocess.CalledProcessError, ValueError) as error:
-        raise HTTPException(422, "Could not convert the uploaded video") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video conversion timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Video conversion unavailable") from error
-    finally:
-        if download is None:
-            directory.cleanup()
+        headers = {"X-Video-Metrics": json.dumps(progress.metrics)} if progress else None
+        return download_file(directory, output, headers, media_type=media_type or f"video/{output.suffix[1:]}")
 
 
 def stream_output_dir():
@@ -738,27 +662,21 @@ def encoding_ladder_stream(
     video: UploadFile, progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
 ):
     """Build the existing encoding ladder, package it as HLS, and return playback and download URLs."""
-    if video.size is not None and video.size > MAX_VIDEO_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file exceeds the upload size limit")
+    validate_video_upload(video)
     stream_id = uuid4().hex
     root = stream_output_dir()
-    try:
+    with video_errors(
+        "Could not create an HLS ladder from the uploaded video", "Video encoding or HLS packaging timed out",
+        "Could not save the HLS ladder",
+    ):
         root.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=root) as temporary:
-            source = Path(temporary) / "input"
-            with source.open("wb") as file:
-                copyfileobj(video.file, file)
-            output = Path(temporary) / "stream"
+            source = save_video_upload(video, temporary)
+            output = source.with_name("stream")
             output.mkdir()
             with report_video_progress(progress_id, source) as progress:
                 build_stream_ladder(source, output, progress=progress)
             output.rename(root / stream_id)
-    except (subprocess.CalledProcessError, ValueError) as error:
-        raise HTTPException(422, "Could not create an HLS ladder from the uploaded video") from error
-    except subprocess.TimeoutExpired as error:
-        raise HTTPException(504, "Video encoding or HLS packaging timed out") from error
-    except OSError as error:
-        raise HTTPException(500, "Could not save the HLS ladder") from error
 
     return {
         "playlist_url": f"/streams/{stream_id}/master.m3u8",
