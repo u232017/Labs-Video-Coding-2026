@@ -794,14 +794,19 @@ def get_stream_asset(stream_id: UUID, asset: str):
     if asset not in allowed_named_assets and not asset.endswith(".ts"):
         raise HTTPException(404, "Stream asset not found")
 
-    target = (directory / asset).resolve()
+    normalized_asset = Path(asset)
+    if normalized_asset.is_absolute() or ".." in normalized_asset.parts or len(normalized_asset.parts) != 1:
+        raise HTTPException(404, "Stream asset not found")
+
+    target = (directory / normalized_asset.name).resolve()
+    if not target.is_relative_to(directory):
+        raise HTTPException(404, "Stream asset not found")
+
     media_types = {
         ".m3u8": "application/vnd.apple.mpegurl",
         ".ts": "video/mp2t",
         ".zip": "application/zip",
     }
-    if not target.is_relative_to(directory):
-        raise HTTPException(404, "Stream asset not found")
     if target.suffix not in media_types or not target.is_file():
         raise HTTPException(404, "Stream asset not found")
     return FileResponse(
