@@ -20,12 +20,15 @@ function updateMode() {
     const speedrun = selectedCodec() === "AV1 Speedrun";
     $("av1-format").textContent = speedrun ? "MP4 · AAC" : "WebM · Opus";
     const ladder = selectedMode() === "ladder";
-    $("codec-controls").hidden = ladder;
+    const effects = selectedMode() === "effects";
+    $("codec-controls").hidden = ladder || effects;
     $("ladder-controls").hidden = !ladder;
+    $("effect-controls").hidden = !effects;
     const stream = $("ladder-output").value === "stream";
     $("submit-button").firstChild.textContent = ladder
         ? (stream ? "Create adaptive stream " : "Create MP4 bundle ")
-        : speedrun ? "Run AV1 Speedrun " : "Convert video ";
+        : effects ? "Apply color effect "
+            : speedrun ? "Run AV1 Speedrun " : "Convert video ";
 }
 
 function setBusy(value) {
@@ -232,9 +235,14 @@ form.addEventListener("submit", async (event) => {
     const mode = selectedMode();
     const codec = selectedCodec();
     const stream = $("ladder-output").value === "stream";
+    const effect = $("effect").value;
     const url = mode === "ladder"
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")
-        : "/video/codec-convert?codec=" + encodeURIComponent(codec);
+        : mode === "effects"
+            ? "/video/resolution?" + new URLSearchParams({
+                effect, resolution: $("effect-resolution").value,
+            })
+            : "/video/codec-convert?codec=" + encodeURIComponent(codec);
     selectFile(sourceFile);
     setBusy(true);
     try {
@@ -243,7 +251,10 @@ form.addEventListener("submit", async (event) => {
         const record = {
             id: Date.now(), source: sourceFile, metrics: response.metrics,
             name: response.disposition.match(/filename="([^"]+)"/)?.[1] || "encoding-ladder.zip",
-            type: mode === "codec" ? codec : isStream ? "HLS" : "ZIP",
+            type: mode === "codec" ? codec : mode === "effects" ? "effects" : isStream ? "HLS" : "ZIP",
+            label: mode === "effects"
+                ? "Color effect · " + $("effect").selectedOptions[0].textContent
+                : undefined,
             stream: isStream ? JSON.parse(await response.blob.text()) : null,
             blob: isStream ? null : response.blob,
         };
