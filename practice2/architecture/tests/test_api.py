@@ -178,6 +178,17 @@ def test_stream_ladder_serves_hls_and_mp4_bundle(client, tmp_path, monkeypatch, 
     assert client.get(f"{base}/missing.ts").status_code == 404
 
 
+def test_stream_rejects_unexpected_files(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("VIDEO_OUTPUT_DIR", str(tmp_path))
+    stream_id = uuid4().hex
+    directory = tmp_path / "hls6" / stream_id
+    for asset in ("999p/index.m3u8", "360p/other.ts", "360p/sub/seg000.ts", "private.ts"):
+        path = directory / asset
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"private")
+        assert client.get(f"/streams/{stream_id}/{asset}").status_code == 404
+
+
 def test_studio_metrics(client, video_upload):
     response = client.post("/video/codec-convert?codec=VP8", files=video_upload,
                            headers={"X-Progress-Id": str(uuid4()), "X-Measure-VMAF": "true"})
