@@ -462,13 +462,8 @@ form.addEventListener("submit", async (event) => {
     showError();
     resetResult();
     showEmpty("Processing", "Waiting for the API response.");
-    $("elapsed").textContent = "00:00";
     showStatus("Processing request", null);
-    const start = performance.now();
-    const timer = setInterval(() => {
-        const seconds = Math.floor((performance.now() - start) / 1000);
-        $("elapsed").textContent = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
-    }, 250);
+    const timer = startElapsedTimer();
     try {
         const response = await fetch(url, {
             method: "POST",
@@ -497,25 +492,10 @@ form.addEventListener("submit", async (event) => {
     }
 });
 
-input.addEventListener("change", () => selectFile(input.files[0]));
+bindFileInput(input, selectFile, () => busy);
 $("remove-file").addEventListener("click", () => {
     input.value = "";
     selectFile(null);
-});
-const dropZone = $("drop-zone");
-dropZone.addEventListener("dragover", event => {
-    event.preventDefault();
-    if (!busy) dropZone.classList.add("dragging");
-});
-dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
-dropZone.addEventListener("drop", event => {
-    event.preventDefault();
-    dropZone.classList.remove("dragging");
-    if (busy || !event.dataTransfer.files.length) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(event.dataTransfer.files[0]);
-    input.files = transfer.files;
-    selectFile(input.files[0]);
 });
 
 $("category-title").textContent = category.title;

@@ -91,23 +91,7 @@ function selectFile(file) {
     $("submit-button").disabled = false;
 }
 
-input.addEventListener("change", () => selectFile(input.files[0]));
-const dropZone = $("drop-zone");
-dropZone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    if (!busy) dropZone.classList.add("dragging");
-});
-dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
-dropZone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dropZone.classList.remove("dragging");
-    if (!busy && event.dataTransfer.files.length) {
-        const selection = new DataTransfer();
-        selection.items.add(event.dataTransfer.files[0]);
-        input.files = selection.files;
-        selectFile(input.files[0]);
-    }
-});
+bindFileInput(input, selectFile, () => busy);
 let standardScore = $("score").checked;
 form.addEventListener("change", (event) => {
     if (event.target.id === "score" && selectedCodec() !== "AV1 Speedrun") {

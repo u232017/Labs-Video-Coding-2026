@@ -8,6 +8,35 @@ function formatBytes(bytes) {
         : (bytes / 1024).toFixed(1) + " KiB";
 }
 
+function bindFileInput(input, selectFile, isBusy) {
+    input.addEventListener("change", () => selectFile(input.files[0]));
+    const dropZone = $("drop-zone");
+    dropZone.addEventListener("dragover", event => {
+        event.preventDefault();
+        if (!isBusy()) dropZone.classList.add("dragging");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
+    dropZone.addEventListener("drop", event => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+        if (isBusy() || !event.dataTransfer.files.length) return;
+        const transfer = new DataTransfer();
+        transfer.items.add(event.dataTransfer.files[0]);
+        input.files = transfer.files;
+        selectFile(input.files[0]);
+    });
+}
+
+function startElapsedTimer() {
+    const elapsed = $("elapsed");
+    elapsed.textContent = "00:00";
+    const started = performance.now();
+    return setInterval(() => {
+        const seconds = Math.floor((performance.now() - started) / 1000);
+        elapsed.textContent = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+    }, 250);
+}
+
 async function checkHealth() {
     const health = $("health");
     try {
