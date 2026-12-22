@@ -268,8 +268,13 @@ def video_resolution(
 
     name = "BigBuckBunny" if video is None else "video"
     filename = f"{name}_{width}x{height}.mp4"
-    output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR)))
-    output = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    output_dir = Path(getenv("VIDEO_OUTPUT_DIR", str(VIDEO_OUTPUT_DIR))).resolve()
+    output_candidate = output_dir / f"{Path(filename).stem}_{uuid4().hex}.mp4"
+    output = output_candidate.resolve()
+    try:
+        output.relative_to(output_dir)
+    except ValueError as error:
+        raise HTTPException(400, "Invalid output path") from error
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output_dir) as directory:
