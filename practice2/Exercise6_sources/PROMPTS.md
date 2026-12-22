@@ -193,3 +193,13 @@ I added a shared footer with Blanca & Carles, Video Coding 2026 and a [UPF logo]
 **Assistant**
 
 I removed the white background from the footer link and applied a [CSS filter](../architecture/app/frontend/styles.css) to make the background of the local JPEG transparent on screen. The logo appears red in light mode and white in dark mode. I checked both versions in Chrome.
+
+## Follow-up | AV1 Speedrun
+
+> Can you add the fast AV1 competition settings to the web app and keep regular AV1 available?
+
+**Assistant**
+
+Practice 2 now offers AV1 Speedrun alongside AV1. The speedrun uses SVT-AV1 preset 11, CRF 38 and fast-decode=1, with automatic threading and video-only MP4 output. Regular AV1 still uses libaom and WebM with Opus. Selecting Speedrun checks Measure VMAF by default. You can clear it to skip quality analysis. Encode time excludes that analysis.
+
+The browser test with BBB recorded 6.419 seconds of encoding and 91.72 VMAF. This is one local run. CPU load and power settings can change timing. The server requires FFmpeg with libsvtav1 for this option.

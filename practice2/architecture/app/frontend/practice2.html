@@ -4,11 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Monster API | Video workbench</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=av1-2">
     <script defer src="common.js"></script>
     <script defer src="vendor/hls.min.js"></script>
     <script defer src="video.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="app.js?v=av1-2"></script>
     <script defer src="history.js"></script>
     <script defer src="studio.js"></script>
 </head>
@@ -59,8 +59,12 @@
                             <label><input type="radio" name="codec" value="VP8" checked><strong>VP8</strong><small>WebM · Opus</small></label>
                             <label><input type="radio" name="codec" value="VP9"><strong>VP9</strong><small>WebM · Opus</small></label>
                             <label><input type="radio" name="codec" value="H.265"><strong>H.265</strong><small>MP4 · AAC</small></label>
-                            <label><input type="radio" name="codec" value="AV1"><strong>AV1</strong><small>WebM · Opus</small></label>
+                            <label><input type="radio" name="codec" value="AV1"><strong>AV1</strong><small id="av1-format">WebM · Opus</small></label>
                         </div>
+                        <label id="speedrun-option" class="score-option">
+                            <input id="speedrun" type="checkbox"> Make it Speedrun
+                            <small>SVT-AV1 · MP4 · AAC</small>
+                        </label>
                         <label class="score-option"><input id="score" type="checkbox"> Measure VMAF <small>Extra processing time</small></label>
                     </fieldset>
 

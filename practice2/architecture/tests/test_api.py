@@ -489,6 +489,7 @@ def test_video_gop(client, video_upload):
     ("VP9", "vp9", "opus", "webm"),
     ("H.265", "hevc", "aac", "mp4"),
     ("AV1", "av1", "opus", "webm"),
+    ("AV1 Speedrun", "av1", "aac", "mp4"),
 ])
 def test_convert_video(client, video_upload, tmp_path, codec, video_codec, audio_codec, ext):
     response = client.post("/video/codec-convert", params={"codec": codec}, files=video_upload)
@@ -516,7 +517,7 @@ def test_conversion_options_and_validation(client, video_upload):
     route = "/video/codec-convert"
     param = client.get("/openapi.json").json()["paths"][route]["post"]["parameters"][0]
     assert param["name"] == "codec" and param["required"]
-    assert param["schema"]["enum"] == ["VP8", "VP9", "H.265", "AV1"]
+    assert param["schema"]["enum"] == ["VP8", "VP9", "H.265", "AV1", "AV1 Speedrun"]
     assert client.post(route, files=video_upload).status_code == 422
     assert client.post(route, params={"codec": "bad"}, files=video_upload).status_code == 422
     assert client.post(route, params={"codec": "VP8"}, files={"video": b"invalid"}).status_code == 422

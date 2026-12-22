@@ -611,7 +611,7 @@ def video_convert(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
     quality: bool = Header(False, alias="X-Measure-VMAF"),
 ):
-    """Download WebM for VP8, VP9 or AV1, or MP4 for H.265. Include the first audio track if present."""
+    """Download WebM for VP8, VP9 or AV1, or MP4 for H.265 or AV1 Speedrun. Include the first audio track if present."""
     if quality and progress_id is None:
         progress_id = uuid4()
     return video_download(video, partial(convert_video, codec=codec, quality=quality), progress_id=progress_id)

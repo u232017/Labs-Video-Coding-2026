@@ -11,14 +11,21 @@ function selectedMode() {
     return form.querySelector('input[name="mode"]:checked').value;
 }
 
+function selectedCodec() {
+    const codec = form.elements.codec.value;
+    return codec === "AV1" && $("speedrun").checked ? "AV1 Speedrun" : codec;
+}
+
 function updateMode() {
+    const speedrun = selectedCodec() === "AV1 Speedrun";
+    $("av1-format").textContent = speedrun ? "MP4 · AAC" : "WebM · Opus";
     const ladder = selectedMode() === "ladder";
     $("codec-controls").hidden = ladder;
     $("ladder-controls").hidden = !ladder;
     const stream = $("ladder-output").value === "stream";
     $("submit-button").firstChild.textContent = ladder
         ? (stream ? "Create adaptive stream " : "Create MP4 bundle ")
-        : "Convert video ";
+        : speedrun ? "Run AV1 Speedrun " : "Convert video ";
 }
 
 function setBusy(value) {
@@ -102,7 +109,16 @@ dropZone.addEventListener("drop", (event) => {
         selectFile(input.files[0]);
     }
 });
+let standardScore = $("score").checked;
 form.addEventListener("change", (event) => {
+    if (event.target.id === "score" && selectedCodec() !== "AV1 Speedrun") {
+        standardScore = event.target.checked;
+    }
+    if (event.target.name === "codec" || event.target.id === "speedrun") {
+        if (event.target.name === "codec") $("speedrun").checked = false;
+        $("score").checked = selectedCodec() === "AV1 Speedrun" || standardScore;
+        updateMode();
+    }
     if (event.target.name === "mode" || event.target.id === "ladder-output") updateMode();
 });
 
@@ -214,7 +230,7 @@ form.addEventListener("submit", async (event) => {
     if (busy || !sourceFile) return;
 
     const mode = selectedMode();
-    const codec = form.querySelector('input[name="codec"]:checked').value;
+    const codec = selectedCodec();
     const stream = $("ladder-output").value === "stream";
     const url = mode === "ladder"
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")

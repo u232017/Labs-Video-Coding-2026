@@ -188,7 +188,7 @@ function showMetrics(record) {
         metric("Video bitrate", metrics.bitrate ? Math.round(metrics.bitrate/1000).toLocaleString("en-US")+" kb/s" : "Unavailable");
     }
     if (Number.isFinite(metrics.seconds)) {
-        metric("Encode time", metrics.seconds.toFixed(2)+" s");
+        metric("Encode time", metrics.seconds.toFixed(record.type === "AV1 Speedrun" ? 3 : 2)+" s");
     }
     if (practice && "vmaf" in metrics) metric("VMAF", metrics.vmaf ?? "Unavailable", metrics.vmaf);
 }

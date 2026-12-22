@@ -10,11 +10,12 @@ from .video_job import run_media
 from .video_metadata import probe_metadata
 
 
-VideoCodec = Literal["VP8", "VP9", "H.265", "AV1"]
+VideoCodec = Literal["VP8", "VP9", "H.265", "AV1", "AV1 Speedrun"]
 ENCODERS = {
     "VP8": ["libvpx", "-deadline", "good", "-cpu-used", "5", "-b:v", "2M"],
     "VP9": ["libvpx-vp9", "-cpu-used", "5", "-crf", "32", "-b:v", "0"],
     "H.265": ["libx265", "-preset", "fast", "-crf", "26", "-tag:v", "hvc1"],
+    "AV1 Speedrun": ["libsvtav1", "-preset", "11", "-crf", "38", "-svtav1-params", "fast-decode=1"],
     "AV1": ["libaom-av1", "-cpu-used", "8", "-crf", "32", "-b:v", "0"],
 }
 
@@ -46,8 +47,11 @@ def _write_properties(encoded, output, codec, progress):
         f"{codec} | {video['width']}x{video['height']} | {fps:g} fps | "
         f"Video: {bitrate} bps | Duration: {duration:.3f} s | Audio: {audio.upper()}"
     )
-    options = (["-movflags", "+faststart", "-tag:v", "hvc1"] if output.suffix == ".mp4"
-               else ["-metadata:s:v:0", f"BPS={bitrate}"])
+    options = ["-movflags", "+faststart"]
+    if codec == "H.265":
+        options.extend(["-tag:v", "hvc1"])
+    elif output.suffix == ".webm":
+        options = ["-metadata:s:v:0", f"BPS={bitrate}"]
     run_media(
         ["ffmpeg", "-nostdin", "-v", "error", "-i", str(encoded), "-map", "0",
          "-c", "copy", "-metadata", f"comment={summary}", *options, str(output)],
@@ -79,8 +83,10 @@ def measure_quality(source, output, progress):
 
 
 def convert_video(source, directory, codec: VideoCodec, *, progress=None, quality=False):
-    extension, audio = ("mp4", "aac") if codec == "H.265" else ("webm", "libopus")
-    output = directory / f"converted_{codec.lower().replace('.', '')}.{extension}"
+    extension, audio = ("mp4", "aac") if codec in ("H.265", "AV1 Speedrun") else ("webm", "libopus")
+    speedrun = codec == "AV1 Speedrun"
+    slug = codec.lower().replace(".", "").replace(" ", "_")
+    output = directory / f"converted_{slug}.{extension}"
     encoded = output.with_name(f"encoded_{output.name}")
     start = monotonic()
     run_media(
@@ -90,8 +96,10 @@ def convert_video(source, directory, codec: VideoCodec, *, progress=None, qualit
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
             "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
-            "-c:v", *ENCODERS[codec], "-threads:v", "4",
-            "-c:a", audio, "-ac", "2", "-b:a", "128k", str(encoded),
+            "-c:v", *ENCODERS[codec],
+            *([] if speedrun else ["-threads:v", "4"]),
+            "-c:a", audio, "-ac", "2", "-b:a", "128k",
+            str(encoded),
         ],
         progress=progress, timeout=300,
     )
