@@ -80,6 +80,9 @@ def test_frontend_is_served_with_its_assets(client):
     assert "practice2.html" in page.text
     workbench = client.get("/ui/practice2.html")
     assert workbench.status_code == 200 and "Video workbench" in workbench.text
+    assert 'id="color-effect"' in workbench.text
+    for effect in ("original", "sepia", "black-and-white", "negative"):
+        assert f'value="{effect}"' in workbench.text
     assert client.get("/ui/tools.html?category=video").status_code == 200
     for asset in ("styles.css", "common.js", "app.js", "tools.js", "studio.js", "video.js", "history.js", "monster.svg", "vendor/hls.min.js"):
         assert client.get("/ui/" + asset).status_code == 200
@@ -94,7 +97,7 @@ def test_frontend_covers_the_api_post_routes(client):
         if "post" in methods and "AI Check" not in methods["post"].get("tags", [])
     }
     previous_paths = set(re.findall(r'path: "(/[^"]+)"', previous_tools))
-    practice_paths = {"/video/codec-convert", "/video/encoding-ladder", "/video/encoding-ladder/stream"}
+    practice_paths = {"/video/codec-convert", "/video/color-effects", "/video/encoding-ladder", "/video/encoding-ladder/stream"}
     assert previous_paths == paths - practice_paths
     for path in practice_paths:
         assert path in workbench
@@ -129,6 +132,62 @@ def test_tracked_video_tools(client, video_upload, tmp_path, monkeypatch, route)
         assert metrics["width"] > 0 and metrics["seconds"] > 0
         if route.startswith("resolution"):
             assert "vmaf" in metrics
+
+
+@pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
+def test_video_color_effects_cover_full_video_and_preserve_codec(client, tmp_path, effect):
+    source = tmp_path / "source.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=2:d=1",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source)],
+        check=True, timeout=30,
+    )
+    response = client.post(
+        "/video/color-effects", params={"effect": effect, "codec": "VP8"},
+        files={"video": (source.name, source.read_bytes(), "video/mp4")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "video/webm"
+    output = tmp_path / f"{effect}.webm"
+    output.write_bytes(response.content)
+    metadata = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
+    ]))["streams"][0]
+    assert metadata["codec_name"] == "vp8"
+    assert (metadata["width"], metadata["height"]) == (64, 48)
+    frames = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", str(output),
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+    ])
+    means = np.frombuffer(frames, dtype=np.uint8).reshape(-1, 48, 64, 3).mean(axis=(1, 2))
+    assert len(means) == 2
+    for red, green, blue in means:
+        if effect == "black-and-white":
+            assert max(red, green, blue) - min(red, green, blue) < 5
+        elif effect == "negative":
+            assert red < 50 and green > 180 and blue > 180
+        elif effect == "sepia":
+            assert red > green > blue
+        elif effect == "original":
+            assert red > green * 2 and red > blue * 2
+
+
+def test_video_resolution_can_apply_effect_without_changing_requested_size(client, video_upload, tmp_path):
+    response = client.post(
+        "/video/resolution", params={"resolution": "160x90", "effect": "negative"}, files=video_upload,
+    )
+    assert response.status_code == 200
+    output = tmp_path / "resized.mp4"
+    output.write_bytes(response.content)
+    dimensions = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(output)],
+    )
+    assert dimensions.decode().strip() == "160,90"
+
+
+def test_color_effects_reject_unsupported_values(client, image_upload, video_upload):
+    assert client.post("/image/color-effects", params={"effect": "wat"}, files=image_upload).status_code == 422
+    assert client.post("/video/color-effects", params={"effect": "wat"}, files=video_upload).status_code == 422
 
 
 def test_video_progress_reports_ffmpeg_time(client, video_upload, tmp_path):
@@ -213,6 +272,30 @@ def test_rgb_to_yuv(client):
 
 
 # Images
+
+@pytest.mark.parametrize("effect", ["original", "sepia", "black-and-white", "negative"])
+def test_image_color_effects_preserve_dimensions(client, effect):
+    source = BytesIO()
+    Image.new("RGB", (32, 24), (210, 45, 20)).save(source, format="PNG")
+    response = client.post(
+        "/image/color-effects", params={"effect": effect},
+        files={"image": ("source.png", source.getvalue(), "image/png")},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    with Image.open(BytesIO(response.content)) as result:
+        assert result.format == "PNG"
+        assert result.size == (32, 24)
+        red, green, blue = result.getpixel((16, 12))
+        if effect == "original":
+            assert (red, green, blue) == (210, 45, 20)
+        elif effect == "black-and-white":
+            assert abs(red - green) < 3 and abs(green - blue) < 3
+        elif effect == "negative":
+            assert red < 60 and green > 180 and blue > 210
+        elif effect == "sepia":
+            assert red > green > blue
+
 
 @pytest.mark.parametrize("route", ["/image/resize", "/images/resize"])
 def test_resize_returns_jpeg_from_ffmpeg(client, image_upload, route):

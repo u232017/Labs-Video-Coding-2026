@@ -68,8 +68,8 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 | Folder | Responsibilities |
 | --- | --- |
 | [images](practice2/architecture/services/images/) | Resize, chroma sampling and JPEG vs JPEG 2000 comparison |
-| [videos](practice2/architecture/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma and resolution |
-| [color](practice2/architecture/services/color/) | RGB and YUV conversion |
+| [videos](practice2/architecture/services/videos/) | Video and audio tracks, metadata, GOP analysis, optical flow, histograms, chroma, resolution and color effects |
+| [color](practice2/architecture/services/color/) | RGB and YUV conversion, still-image color effects |
 | [compression](practice2/architecture/services/compression/) | Mini-JPEG, DCT, wavelets, zigzag ordering and run-length coding |
 
 ### Endpoints
@@ -79,10 +79,12 @@ The API sets `FFMPEG_URL=http://ffmpeg:8000`. It sends validated images as PNG a
 | Route | Processing in Docker | Result |
 | --- | --- | --- |
 | `/color/rgb-to-yuv` | API | Y, U and V values |
+| `/image/color-effects` | API | Apply a color effect to a PNG or JPEG upload; returns PNG |
 | `/jpeg/encode` | API | Mini-JPEG size estimate and grayscale PSNR |
 | `/image/resize`, `/image/chroma` | Worker | Resized or subsampled JPEG |
 | `/image/compare-codecs` | Worker | JPEG and JPEG 2000 comparison for a byte budget |
 | `/video/resolution` | API | Resized MP4, also saved in `practice2/video_outputs/` |
+| `/video/color-effects` | API | Full video with the selected color effect; codec selects WebM or MP4 output |
 | `/video/chroma` | Worker | MP4 with the selected chroma sampling |
 | `/video/metadata` | Worker | First video stream metadata |
 | `/video/audio-tracks` | API | ZIP with a 20-second MP4 containing AAC, MP3 and AC-3 tracks, plus an FFprobe report |
@@ -104,6 +106,15 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
 Expect `status: ok`. Docker Desktop should group `api` and `ffmpeg` under `practice2`. Only the API publishes a host port. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoints.
+
+Apply the same effect choices (`original`, `sepia`, `black-and-white` or `negative`) to an image or video:
+
+```sh
+curl -X POST 'http://127.0.0.1:8000/image/color-effects?effect=sepia' -F 'image=@photo.png' -o sepia.png
+curl -X POST 'http://127.0.0.1:8000/video/color-effects?effect=sepia&codec=H.265' -F 'video=@clip.mp4' -o sepia.mp4
+```
+
+In the Practice 2 workbench, select a color effect alongside the target codec. The video resolution endpoint also accepts the `effect` query parameter to combine a color effect with a requested output resolution.
 
 ### Run locally without Docker
 

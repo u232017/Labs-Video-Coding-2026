@@ -22,6 +22,7 @@ from pydantic import BaseModel, FiniteFloat
 from starlette.background import BackgroundTask
 
 from ..services.color.colorTranslator import ColorTranslator
+from ..services.color.effects import ColorEffect, apply_image_effect
 from ..services.images.image_chroma import change_chroma_sampling
 from ..services.images.image_codec_comparison import compare_codecs
 from ..services.images.image_resize import image_resize
@@ -182,6 +183,24 @@ def change_chroma(image: UploadFile, sampling: Literal["4:4:4", "4:2:2", "4:2:0"
         return Response(output.read_bytes(), media_type="image/jpeg")
 
 
+@image_routes.post(
+    "/image/color-effects",
+    tags=["Images"],
+    summary="Apply a color effect to an image",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
+def image_color_effect(image: UploadFile, effect: ColorEffect = Query(..., description="original, sepia, black-and-white or negative")):
+    """Apply a color effect to an uploaded PNG or JPEG.
+
+    Example: `curl -X POST 'http://localhost:8000/image/color-effects?effect=sepia' -F 'image=@photo.png'`.
+    """
+    pixels = apply_image_effect(read_image(image), effect)
+    output = BytesIO()
+    pixels.save(output, format="PNG")
+    return Response(output.getvalue(), media_type="image/png")
+
+
 @image_routes.post("/jpeg/encode", tags=["JPEG"], summary="Practice 1 · Exercise 4 · Encode mini-JPEG")
 def mini_jpeg(image: UploadFile, quality: int = Query(50, ge=1, le=100)):
     """Return the mini-JPEG size in bytes and grayscale PSNR in dB.
@@ -248,6 +267,7 @@ def video_resolution(
     progress_id: UUID | None = Header(None, alias="X-Progress-Id", include_in_schema=False),
     quality: bool = Header(False, alias="X-Measure-VMAF", include_in_schema=False),
     resolution: VideoResolution | None = Query(None, description="Output size. Defaults to 640x360."),
+    effect: ColorEffect = Query("original", description="Color effect: original, sepia, black-and-white or negative."),
     video: UploadFile | None = None,
     bitrate: int | None = Query(None, ge=1, le=100_000, description="Target video bitrate in kb/s (e.g. 2800). Leave blank for automatic quality."),
     width: int | None = Query(None, ge=2, le=3840, multiple_of=2, include_in_schema=False),
@@ -290,7 +310,9 @@ def video_resolution(
                     copyfileobj(video.file, file)
 
             converted = Path(directory) / internal_filename
-            resize = partial(resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate)
+            resize = partial(
+                resize_video, source, converted, width, height, copy_audio=video is None, bitrate=bitrate, effect=effect,
+            )
             headers = process_video_tool(source, converted, resize, progress_id, quality=quality)
             converted.replace(output)
     except subprocess.TimeoutExpired as error:
@@ -626,6 +648,33 @@ def video_convert(
     if quality and progress_id is None:
         progress_id = uuid4()
     return video_download(video, partial(convert_video, codec=codec, quality=quality), progress_id=progress_id)
+
+
+@app.post(
+    "/video/color-effects",
+    tags=["Video"],
+    summary="Apply a color effect while converting a video",
+    dependencies=[Depends(reserve_image_processing_slot)],
+    response_class=FileResponse,
+    responses={200: {"content": {"video/webm": {}, "video/mp4": {}}}},
+)
+def video_color_effect(
+    video: UploadFile,
+    effect: ColorEffect = Query(..., description="original, sepia, black-and-white or negative"),
+    codec: VideoCodec = Query("VP8", description="Output video codec; controls the output container and audio codec."),
+    progress_id: UUID | None = Header(None, alias="X-Progress-Id"),
+    quality: bool = Header(False, alias="X-Measure-VMAF"),
+):
+    """Apply the effect to every frame, retaining the source resolution and selected output format.
+
+    Example: `curl -X POST 'http://localhost:8000/video/color-effects?effect=sepia&codec=VP8' -F 'video=@clip.mp4' -o sepia.webm`.
+    For images, use `POST /image/color-effects?effect=sepia` with the multipart field `image`.
+    """
+    if quality and progress_id is None:
+        progress_id = uuid4()
+    return video_download(
+        video, partial(convert_video, codec=codec, effect=effect, quality=quality), progress_id=progress_id,
+    )
 
 
 @app.post(

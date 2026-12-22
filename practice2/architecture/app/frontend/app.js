@@ -231,10 +231,13 @@ form.addEventListener("submit", async (event) => {
 
     const mode = selectedMode();
     const codec = selectedCodec();
+    const effect = $("color-effect").value;
     const stream = $("ladder-output").value === "stream";
     const url = mode === "ladder"
         ? (stream ? "/video/encoding-ladder/stream" : "/video/encoding-ladder")
-        : "/video/codec-convert?codec=" + encodeURIComponent(codec);
+        : effect === "original"
+            ? "/video/codec-convert?codec=" + encodeURIComponent(codec)
+            : "/video/color-effects?codec=" + encodeURIComponent(codec) + "&effect=" + encodeURIComponent(effect);
     selectFile(sourceFile);
     setBusy(true);
     try {

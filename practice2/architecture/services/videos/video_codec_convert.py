@@ -8,6 +8,7 @@ from typing import Literal
 from .video_formats import VIDEO_FORMATS
 from .video_job import run_media
 from .video_metadata import probe_metadata
+from ..color.effects import ColorEffect, VIDEO_EFFECT_FILTERS
 
 
 VideoCodec = Literal["VP8", "VP9", "H.265", "AV1", "AV1 Speedrun"]
@@ -82,20 +83,23 @@ def measure_quality(source, output, progress):
         return None  # The conversion is still useful on FFmpeg builds without libvmaf.
 
 
-def convert_video(source, directory, codec: VideoCodec, *, progress=None, quality=False):
+def convert_video(source, directory, codec: VideoCodec, *, effect: ColorEffect = "original", progress=None, quality=False):
     extension, audio = ("mp4", "aac") if codec in ("H.265", "AV1 Speedrun") else ("webm", "libopus")
     speedrun = codec == "AV1 Speedrun"
     slug = codec.lower().replace(".", "").replace(" ", "_")
     output = directory / f"converted_{slug}.{extension}"
     encoded = output.with_name(f"encoded_{output.name}")
     start = monotonic()
+    filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+    if effect_filter := VIDEO_EFFECT_FILTERS[effect]:
+        filters.insert(0, effect_filter)
     run_media(
         [
             "ffmpeg", "-nostdin", "-v", "error", "-xerror",
             *(["-progress", str(progress)] if progress is not None else []),
             "-protocol_whitelist", "file", "-format_whitelist", VIDEO_FORMATS,
             "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?",
-            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
+            "-vf", ",".join(filters), "-pix_fmt", "yuv420p",
             "-c:v", *ENCODERS[codec],
             *([] if speedrun else ["-threads:v", "4"]),
             "-c:a", audio, "-ac", "2", "-b:a", "128k",

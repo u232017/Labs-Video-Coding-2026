@@ -203,3 +203,13 @@ I removed the white background from the footer link and applied a [CSS filter](.
 Practice 2 now offers AV1 Speedrun alongside AV1. The speedrun uses SVT-AV1 preset 11, CRF 38 and fast-decode=1, with automatic threading and video-only MP4 output. Regular AV1 still uses libaom and WebM with Opus. Selecting Speedrun checks Measure VMAF by default. You can clear it to skip quality analysis. Encode time excludes that analysis.
 
 The browser test with BBB recorded 6.419 seconds of encoding and 91.72 VMAF. This is one local run. CPU load and power settings can change timing. The server requires FFmpeg with libsvtav1 for this option.
+
+## Follow-up | Add color effects
+
+> Add the original, sepia, black-and-white and negative effects to image and video processing, and expose video effects in the Practice 2 workbench.
+
+**Assistant**
+
+Added `/image/color-effects` for PNG or JPEG uploads and `/video/color-effects` for full-video processing. The Practice 2 workbench applies the selected effect while using the selected codec/container; the Video resolution tool can combine an effect with its requested dimensions. Unsupported effect values return HTTP 422. Swagger and the root README include image and video examples.
+
+The focused checks and FFprobe measurements are recorded in the [color effects verification log](log.md#color-effects).
